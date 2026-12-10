@@ -2719,7 +2719,6 @@ function PruefListe(props: {
       return;
     }
     setEintraege(antwort.daten.eintraege);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   useEffect(() => {
     void laden();
@@ -2851,7 +2850,6 @@ function PruefListe(props: {
                       style={{ display: "block", marginTop: e.before_text ? 6 : 0, padding: 0, border: "none", background: "none", cursor: "zoom-in" }}
                       aria-label="Bild der Stelle vergrößern"
                     >
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
                       <img src={e.bild_url} alt="Die Stelle beim Setzen der Anmerkung" style={{ maxWidth: "100%", borderRadius: 6, border: `1px solid ${T.kante}` }} />
                     </button>
                   )}
@@ -2904,7 +2902,6 @@ function PruefListe(props: {
             cursor: "zoom-out",
           }}
         >
-          {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src={bildGross} alt="Die Stelle beim Setzen der Anmerkung" style={{ maxWidth: "92vw", maxHeight: "88vh", borderRadius: 8 }} />
         </button>
       )}
