@@ -262,6 +262,8 @@ Der Schalter gilt genauso: sichtbar erst bei `{ an: true }` von `/api/feedback/s
 
 ## Änderungen
 
+- **v0.20.1** (2026-12-10): **Prüfmodus als schmale Leiste unten statt Seitenleiste** (Lenny: „blockiert die halbe Seite“). Die Stelle wird eingerahmt, Kommentar und Notiz stehen in einer kleinen Karte daneben. Umschalter **Vorher | Jetzt** zeigt den alten Stand direkt auf der Seite: das Bild der Stelle passgenau darüber, sonst den alten Text an Ort und Stelle (die Kindknoten werden gemerkt und unverändert zurückgesetzt). ← → blättern, V schaltet um, „Passt“ springt zur nächsten.
+
 - **v0.20.0** (2026-12-10): **Prüfmodus: vorher, was geändert wurde, jetzt.**
   - **Vorher:** Jede neue Anmerkung speichert den Text der Stelle (`vorher_text`, kleinster Textblock unter der Marke, bis 2000 Zeichen). Auf `/admin` nur der Block selbst und höchstens 300 Zeichen, nie ein Bild (dort stehen Daten anderer Menschen). In `datensparsam`-Apps nichts.
   - **Prüfmodus für Lenny mit Zugang:** Knopf „Prüfen“ in der Leiste. Je erledigter Anmerkung: Kommentar, Vorher (Text, Bild der Stelle), die interne Änderungsnotiz und „Zur Stelle“ (die Seite selbst ist das Jetzt). „Passt“ nimmt ab, „Nochmal“ öffnet wieder. Route `POST /pruefung` und `PATCH /anmerkungen/:id` mit `{ pruefung }`, beide nur mit `x-gcf-agentur`; die Sammelstelle prüft den Zugang und antwortet sonst 403.

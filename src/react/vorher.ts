@@ -1,6 +1,6 @@
 "use client";
 
-import { ausDokumentAnteil, elementUnter, findeAnker } from "../core/anker.ts";
+import { aktuellePunkte, ausDokumentAnteil, elementUnter, findeAnker } from "../core/anker.ts";
 import type { Punkt } from "../core/konstanten.ts";
 
 /**
@@ -34,4 +34,43 @@ export function textDerStelle(
   let text = sauber(block?.innerText);
   if (text.length < 2 && !verwaltung) text = sauber((findeAnker(eingabe.anchor_selector) as HTMLElement | null)?.innerText);
   return text.length >= 2 ? text.slice(0, max) : undefined;
+}
+
+/**
+ * Prüfmodus (0.20.1): das Element, um das es bei einer Anmerkung geht — der kleinste
+ * Textblock unter der Marke, sonst der Anker selbst. `null`, wenn die Stelle auf dieser
+ * Fassung der Seite fehlt.
+ */
+export function stelleFinden(n: { anchor_selector: string; points: Punkt[]; fallback: Punkt[] }, tiefe = 0): HTMLElement | null {
+  const lage = aktuellePunkte(n);
+  const anker = findeAnker(n.anchor_selector) as HTMLElement | null;
+  if (!lage || !lage.punkte.length) return anker;
+  const mitte = lage.punkte.reduce((s, p) => ({ x: s.x + p.x / lage.punkte.length, y: s.y + p.y / lage.punkte.length }), { x: 0, y: 0 });
+  // Erst ins Bild holen, sonst liegt der Punkt außerhalb und elementsFromPoint findet nichts.
+  if ((mitte.y < 0 || mitte.y > window.innerHeight) && tiefe < 2) {
+    window.scrollBy({ top: mitte.y - window.innerHeight / 2, behavior: "instant" as ScrollBehavior });
+    return stelleFinden(n, tiefe + 1);
+  }
+  const getroffen = elementUnter(mitte.x, mitte.y);
+  const block = (getroffen?.closest(BLOCK) ?? null) as HTMLElement | null;
+  return block ?? anker ?? (getroffen as HTMLElement | null);
+}
+
+/**
+ * Den alten Text an Ort und Stelle zeigen (0.20.1). Die Kindknoten des Elements werden
+ * nicht ersetzt, sondern herausgenommen und gemerkt, und beim Zurückschalten genau diese
+ * Knoten wieder eingesetzt: So bleibt React an seinen eigenen Knoten und merkt nichts.
+ * Gibt die Funktion zum Zurückstellen zurück.
+ */
+export function vorherEinsetzen(el: HTMLElement, text: string): () => void {
+  const kinder = Array.from(el.childNodes);
+  kinder.forEach((k) => el.removeChild(k));
+  const ersatz = document.createElement("span");
+  ersatz.setAttribute("data-gcf-vorher", "");
+  ersatz.textContent = text;
+  el.appendChild(ersatz);
+  return () => {
+    if (ersatz.parentNode === el) el.removeChild(ersatz);
+    kinder.forEach((k) => el.appendChild(k));
+  };
 }

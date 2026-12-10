@@ -28,7 +28,7 @@ import { ALLE_SEITEN, FARBNAME, FARBWERT, KUNDEN_FARBEN, agenturArt, vorname, ty
 import type { Anmerkung, NeueAnmerkung, NeueIdee, NeueLage, PruefEintrag } from "../core/typen.ts";
 import { agenturAbmelden, useAgentur, type Agentur } from "./agentur.ts";
 import { stelleAlsBild } from "./bild.ts";
-import { istVerwaltung, textDerStelle } from "./vorher.ts";
+import { istVerwaltung, stelleFinden, textDerStelle, vorherEinsetzen } from "./vorher.ts";
 import { feedbackApi, gespeicherterName, nameMerken } from "./client.ts";
 import { useKiEinwilligung } from "./einwilligung.ts";
 import { ermittleUmgebung } from "./umgebung.ts";
@@ -1318,22 +1318,15 @@ function Overlay({ projekt, einstellung }: { projekt: string; einstellung: Overl
       )}
 
       {pruefAuf && lenny && pruefung && (
-        <PruefListe
+        <PruefLeiste
           pfad={pfad}
+          alle={alle}
           onSchliessen={() => setPruefAuf(false)}
           onMeldung={setMeldung}
           onNeuLaden={() => void neuLaden()}
-          onSpringen={(e) => {
-            const n = alle.find((x) => x.id === e.id);
-            setZeigeErledigte(true);
-            if (normPfad(e.path) !== pfad) {
-              setOffen(null);
-              if (n) setSprung(n);
-              router.push(e.path);
-              return;
-            }
-            if (n) setOffen(n.id);
-            findeAnker(e.anchor_selector)?.scrollIntoView({ block: "center", behavior: "smooth" });
+          onSeite={(ziel) => {
+            setOffen(null);
+            router.push(ziel);
           }}
         />
       )}
@@ -2692,219 +2685,336 @@ function SeitenListe(props: {
 
 // ─────────────────────────────────────────────────────────────────────────────
 
+// ─────────────────────────────────────────────────────────────────────────────
+
 /**
- * Prüfmodus (0.20.0, Lenny): je erledigter Anmerkung der Kundenkommentar, das „Vorher“
- * (Text der Stelle beim Setzen, Bild der Stelle, falls es eins gibt), die interne Notiz,
- * was GrowCore geändert hat, und „Zur Stelle“ — die Seite selbst ist das „Jetzt“.
- * „Passt“ nimmt ab, „Nochmal“ öffnet die Anmerkung wieder. Die Daten kommen nur mit
- * Lennys Zugang; ein Kunde bekommt die Notizen nie zu sehen.
+ * Prüfmodus (0.20.1, Lenny): eine schmale Leiste unten statt einer Seitenleiste. Je
+ * erledigter Anmerkung springt die Seite zur Stelle und rahmt sie ein; daneben eine kleine
+ * Karte mit Kommentar und Änderungsnotiz. Der Umschalter „Vorher | Jetzt“ zeigt den alten
+ * Stand direkt auf der Seite: das gespeicherte Bild passgenau über der Stelle, sonst den
+ * alten Text an Ort und Stelle (`vorherEinsetzen`). Pfeiltasten blättern, V schaltet um.
  */
-function PruefListe(props: {
+function PruefLeiste(props: {
   pfad: string;
+  alle: Anmerkung[];
   onSchliessen: () => void;
-  onSpringen: (e: PruefEintrag) => void;
   onMeldung: (m: string) => void;
   onNeuLaden: () => void;
+  onSeite: (pfad: string) => void;
 }) {
   const [eintraege, setEintraege] = useState<PruefEintrag[] | null>(null);
   const [filter, setFilter] = useLocalStorageState<"offen" | "alle">("gcf-pruef-filter", "offen");
-  const [nurSeite, setNurSeite] = useLocalStorageState<boolean>("gcf-pruef-seite", false);
-  const [bildGross, setBildGross] = useState<string | null>(null);
+  const [aktuellId, setAktuellId] = useState<string | null>(null);
+  const [ansicht, setAnsicht] = useState<"jetzt" | "vorher">("jetzt");
+  const [karte, setKarte] = useState(true);
+  const [rahmen, setRahmen] = useState<DOMRect | null>(null);
+  const [fehlt, setFehlt] = useState(false);
+  const elRef = useRef<HTMLElement | null>(null);
 
-  const laden = useCallback(async () => {
-    const antwort = await feedbackApi.pruefung();
-    if (!antwort.ok) {
-      props.onMeldung(antwort.fehler);
-      setEintraege([]);
-      return;
-    }
-    setEintraege(antwort.daten.eintraege);
-  }, []);
   useEffect(() => {
-    void laden();
-  }, [laden]);
+    void (async () => {
+      const antwort = await feedbackApi.pruefung();
+      if (!antwort.ok) {
+        props.onMeldung(antwort.fehler);
+        setEintraege([]);
+        return;
+      }
+      setEintraege(antwort.daten.eintraege);
+    })();
+  }, []);
 
-  const pruefen = async (e: PruefEintrag, status: "passt" | "nochmal") => {
+  const liste = (eintraege ?? []).filter((e) => (filter === "offen" ? e.review_status === null : true));
+  const idx = Math.max(0, liste.findIndex((e) => e.id === aktuellId));
+  const e: PruefEintrag | undefined = liste[idx];
+  const n = e ? props.alle.find((x) => x.id === e.id) : undefined;
+  const hierSeite = e ? normPfad(e.path) === props.pfad : false;
+
+  // Erster Eintrag, sobald die Liste da ist; bei Filterwechsel den ersten passenden.
+  useEffect(() => {
+    if (liste.length && !liste.some((x) => x.id === aktuellId)) setAktuellId(liste[0].id);
+  }, [liste, aktuellId]);
+
+  // Auf die richtige Seite wechseln.
+  useEffect(() => {
+    setAnsicht("jetzt");
+    if (e && !hierSeite) props.onSeite(e.path);
+  }, [e?.id]);
+
+  // Stelle suchen (die Seite kann nach einem Wechsel noch laden), hinscrollen, Rahmen mitführen.
+  useEffect(() => {
+    elRef.current = null;
+    setRahmen(null);
+    setFehlt(false);
+    if (!e || !hierSeite) return;
+    let versuche = 0;
+    let warten = 0;
+    let rahmenFrame = 0;
+    const messen = () => {
+      if (elRef.current) setRahmen(elRef.current.getBoundingClientRect());
+    };
+    const beiBewegung = () => {
+      cancelAnimationFrame(rahmenFrame);
+      rahmenFrame = requestAnimationFrame(messen);
+    };
+    const suchen = () => {
+      const quelle = n ?? { anchor_selector: e.anchor_selector, points: [], fallback: [] };
+      const el = stelleFinden(quelle);
+      if (!el && versuche++ < 15) {
+        warten = window.setTimeout(suchen, 200);
+        return;
+      }
+      if (!el) return setFehlt(true);
+      elRef.current = el;
+      el.scrollIntoView({ block: "center", behavior: "smooth" });
+      window.setTimeout(messen, 450);
+      messen();
+    };
+    warten = window.setTimeout(suchen, 250);
+    window.addEventListener("scroll", beiBewegung, true);
+    window.addEventListener("resize", beiBewegung);
+    return () => {
+      window.clearTimeout(warten);
+      cancelAnimationFrame(rahmenFrame);
+      window.removeEventListener("scroll", beiBewegung, true);
+      window.removeEventListener("resize", beiBewegung);
+    };
+  }, [e?.id, hierSeite, props.pfad]);
+
+  // Vorher als Text an Ort und Stelle (ohne Bild). Zurückstellen beim Umschalten und Weiterblättern.
+  useEffect(() => {
+    const el = elRef.current;
+    if (ansicht !== "vorher" || !e || !el || e.bild_url || !e.before_text) return;
+    const zurueck = vorherEinsetzen(el, e.before_text);
+    requestAnimationFrame(() => setRahmen(el.getBoundingClientRect()));
+    return () => {
+      zurueck();
+      requestAnimationFrame(() => elRef.current && setRahmen(elRef.current.getBoundingClientRect()));
+    };
+  }, [ansicht, e, rahmen === null]);
+
+  const blaettern = (d: number) => {
+    if (!liste.length) return;
+    setAktuellId(liste[(idx + d + liste.length) % liste.length].id);
+  };
+  const pruefen = async (status: "passt" | "nochmal") => {
+    if (!e) return;
     const antwort = await feedbackApi.pruefen(e.id, status);
     if (!antwort.ok) return props.onMeldung(antwort.fehler);
-    setEintraege((alt) =>
-      (alt ?? []).map((x) =>
-        x.id === e.id ? { ...x, review_status: status, done: status === "passt" ? x.done : false } : x,
-      ),
-    );
+    const naechster = liste[(idx + 1) % Math.max(liste.length, 1)]?.id ?? null;
+    setEintraege((alt) => (alt ?? []).map((x) => (x.id === e.id ? { ...x, review_status: status } : x)));
+    if (filter === "alle" || naechster === e.id) blaettern(1);
+    else setAktuellId(naechster);
     if (status === "nochmal") props.onNeuLaden();
+    props.onMeldung(status === "passt" ? "Abgenommen." : "Wieder geöffnet.");
   };
 
-  const alle = eintraege ?? [];
-  const sichtbar = alle
-    .filter((e) => (filter === "offen" ? e.review_status === null : true))
-    .filter((e) => !nurSeite || normPfad(e.path) === props.pfad);
-  const offen = alle.filter((e) => e.review_status === null).length;
-  const datum = (iso: string | null) =>
-    iso ? new Date(iso).toLocaleString("de-DE", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : "";
+  // Tastatur: ← → blättern, V schaltet Vorher/Jetzt. Nicht, während jemand tippt.
+  useEffect(() => {
+    const taste = (ev: KeyboardEvent) => {
+      const ziel = ev.target as HTMLElement | null;
+      if (ziel && (ziel.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(ziel.tagName))) return;
+      if (ev.key === "ArrowRight") blaettern(1);
+      else if (ev.key === "ArrowLeft") blaettern(-1);
+      else if (ev.key.toLowerCase() === "v") setAnsicht((a) => (a === "jetzt" ? "vorher" : "jetzt"));
+      else return;
+      ev.preventDefault();
+    };
+    window.addEventListener("keydown", taste);
+    return () => window.removeEventListener("keydown", taste);
+  });
 
-  const abschnitt = (titel: string, inhalt: React.ReactNode, ton?: string) => (
-    <div style={{ marginTop: 8 }}>
-      <p style={{ ...kleinStil, fontWeight: 600, textTransform: "uppercase", letterSpacing: ".06em", color: ton ?? T.leise }}>{titel}</p>
-      <div style={{ font: `400 13px/1.45 ${T.schrift}`, color: T.text, marginTop: 2, whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>
-        {inhalt}
-      </div>
-    </div>
-  );
-
-  return (
-    <aside
-      {...{ [OVERLAY_ATTR]: "" }}
-      aria-label="Prüfmodus"
+  const hatVorher = Boolean(e?.bild_url || e?.before_text);
+  const segment = (wert: "vorher" | "jetzt", label: string) => (
+    <button
+      type="button"
+      aria-pressed={ansicht === wert}
+      disabled={wert === "vorher" && !hatVorher}
+      onClick={() => setAnsicht(wert)}
       style={{
-        position: "fixed",
-        left: 16,
-        top: 16,
-        bottom: 78,
-        width: "min(400px, calc(100vw - 32px))",
-        zIndex: EBENE + 2,
-        display: "flex",
-        flexDirection: "column",
-        background: T.leiste,
-        color: T.text,
-        border: `1px solid ${T.kante}`,
-        borderRadius: 12,
-        boxShadow: "0 8px 30px rgba(0,0,0,.18)",
+        ...knopfStil,
+        border: "none",
+        borderRadius: 6,
+        background: ansicht === wert ? T.primaer : "transparent",
+        color: ansicht === wert ? T.primaerText : T.text,
+        opacity: wert === "vorher" && !hatVorher ? 0.4 : 1,
+        fontWeight: 600,
       }}
     >
-      <div style={{ padding: "12px 12px 8px", borderBottom: `1px solid ${T.kante}` }}>
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-          <h2 style={{ font: `600 13px/1.3 ${T.schrift}`, margin: 0 }}>Prüfen · {offen} ungeprüft</h2>
-          <button
-            type="button"
-            onClick={props.onSchliessen}
-            aria-label="Prüfmodus schließen"
-            style={{ ...knopfStil, border: "none", background: "transparent", padding: 2 }}
-          >
-            ✕
-          </button>
-        </div>
-        <p style={{ ...kleinStil, marginTop: 4 }}>
-          Vorher, was geändert wurde, und mit „Zur Stelle“ die Seite, wie sie jetzt ist.
-        </p>
-        <div style={{ display: "flex", gap: 4, marginTop: 8, flexWrap: "wrap" }}>
-          {(["offen", "alle"] as const).map((f) => (
-            <button
-              key={f}
-              type="button"
-              aria-pressed={filter === f}
-              onClick={() => setFilter(f)}
-              style={{ ...knopfStil, ...(filter === f ? { background: T.primaer, color: T.primaerText } : {}) }}
-            >
-              {f === "offen" ? "Ungeprüft" : "Alle"}
-            </button>
-          ))}
-          <button
-            type="button"
-            aria-pressed={nurSeite}
-            onClick={() => setNurSeite(!nurSeite)}
-            style={{ ...knopfStil, ...(nurSeite ? { background: T.primaer, color: T.primaerText } : {}) }}
-          >
-            Nur diese Seite
-          </button>
-        </div>
-      </div>
+      {label}
+    </button>
+  );
 
-      <div style={{ overflowY: "auto", padding: "4px 12px 12px", flex: 1 }}>
-        {eintraege === null && <p style={{ ...kleinStil, marginTop: 12 }}>Lädt …</p>}
-        {eintraege !== null && sichtbar.length === 0 && (
-          <p style={{ ...kleinStil, marginTop: 12 }}>
-            {filter === "offen" ? "Alles geprüft." : "Keine erledigten Anmerkungen."}
-          </p>
-        )}
-        {sichtbar.map((e) => (
-          <article
-            key={e.id}
-            style={{
-              marginTop: 10,
-              padding: 10,
-              border: `1px solid ${T.kante}`,
-              borderRadius: 9,
-              background: T.flaeche,
-              opacity: e.review_status === "passt" ? 0.65 : 1,
-            }}
-          >
-            <p style={{ ...kleinStil }}>
-              {normPfad(e.path)} · {e.anchor_label}
-            </p>
-            <p style={{ ...kleinStil, marginTop: 2 }}>
-              {e.from_agency ? "Lenny" : (e.author_label ?? "Kunde")} · {datum(e.created_at)}
-              {e.done_at ? ` · erledigt ${datum(e.done_at)}` : ""}
-              {e.review_status === "passt" ? " · ✓ abgenommen" : e.review_status === "nochmal" ? " · wieder offen" : ""}
-            </p>
-            {abschnitt("Anmerkung", e.body ?? (e.shape === "stroke" ? "(eingekreist, ohne Text)" : "—"))}
-            {abschnitt(
-              "Vorher",
-              e.before_text || e.bild_url ? (
-                <>
-                  {e.before_text && <span>„{e.before_text}“</span>}
-                  {e.bild_url && (
-                    <button
-                      type="button"
-                      onClick={() => setBildGross(e.bild_url)}
-                      style={{ display: "block", marginTop: e.before_text ? 6 : 0, padding: 0, border: "none", background: "none", cursor: "zoom-in" }}
-                      aria-label="Bild der Stelle vergrößern"
-                    >
-                      <img src={e.bild_url} alt="Die Stelle beim Setzen der Anmerkung" style={{ maxWidth: "100%", borderRadius: 6, border: `1px solid ${T.kante}` }} />
-                    </button>
-                  )}
-                </>
-              ) : (
-                <span style={{ color: T.leise }}>Nicht gespeichert (Anmerkung vor dem Prüfmodus).</span>
-              ),
-            )}
-            {abschnitt(
-              "Geändert",
-              e.change_note ? e.change_note : <span style={{ color: T.leise }}>Keine Notiz.</span>,
-              T.primaer,
-            )}
-            <div style={{ display: "flex", gap: 6, marginTop: 10, flexWrap: "wrap" }}>
-              <button type="button" style={knopfStil} onClick={() => props.onSpringen(e)}>
-                Zur Stelle
-              </button>
-              <button
-                type="button"
-                style={{ ...knopfStil, ...(e.review_status === "passt" ? { background: T.primaer, color: T.primaerText } : {}) }}
-                onClick={() => void pruefen(e, "passt")}
-              >
-                Passt
-              </button>
-              <button
-                type="button"
-                style={{ ...knopfStil, color: T.gefahr }}
-                onClick={() => void pruefen(e, "nochmal")}
-              >
-                Nochmal
-              </button>
-            </div>
-          </article>
-        ))}
-      </div>
+  // Karte unter dem Rahmen, sonst darüber; nie aus dem Bild.
+  const kartenStil = (): React.CSSProperties => {
+    const breite = Math.min(360, window.innerWidth - 24);
+    if (!rahmen) return { left: 12, top: 12, width: breite };
+    const left = Math.min(Math.max(12, rahmen.left), window.innerWidth - breite - 12);
+    const unten = rahmen.bottom + 10;
+    return unten + 170 < window.innerHeight - 140
+      ? { left, top: unten, width: breite }
+      : { left, top: Math.max(12, rahmen.top - 10 - 170), width: breite };
+  };
 
-      {bildGross && (
-        <button
-          type="button"
-          onClick={() => setBildGross(null)}
-          aria-label="Bild schließen"
+  const datum = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString("de-DE", { day: "2-digit", month: "2-digit" }) : "");
+
+  return (
+    <>
+      {/* Rahmen um die Stelle */}
+      {rahmen && hierSeite && (
+        <div
+          {...{ [OVERLAY_ATTR]: "" }}
+          aria-hidden
           style={{
             position: "fixed",
-            inset: 0,
-            zIndex: EBENE + 4,
-            background: "rgba(0,0,0,.7)",
-            border: "none",
-            display: "grid",
-            placeItems: "center",
-            cursor: "zoom-out",
+            left: rahmen.left - 6,
+            top: rahmen.top - 6,
+            width: rahmen.width + 12,
+            height: rahmen.height + 12,
+            border: `2px solid ${ansicht === "vorher" ? "#d97706" : FARBWERT.blau}`,
+            borderRadius: 8,
+            pointerEvents: "none",
+            zIndex: EBENE + 1,
+            boxShadow: "0 0 0 9999px rgba(0,0,0,.12)",
           }}
         >
-          <img src={bildGross} alt="Die Stelle beim Setzen der Anmerkung" style={{ maxWidth: "92vw", maxHeight: "88vh", borderRadius: 8 }} />
-        </button>
+          <span
+            style={{
+              position: "absolute",
+              top: -11,
+              left: 8,
+              padding: "1px 7px",
+              borderRadius: 999,
+              background: ansicht === "vorher" ? "#d97706" : FARBWERT.blau,
+              color: "#fff",
+              font: `600 11px/1.6 ${T.schrift}`,
+            }}
+          >
+            {ansicht === "vorher" ? "Vorher" : "Jetzt"}
+          </span>
+        </div>
       )}
-    </aside>
+
+      {/* Vorher als Bild, passgenau über der Stelle */}
+      {ansicht === "vorher" && e?.bild_url && rahmen && hierSeite && (
+        <img
+          {...{ [OVERLAY_ATTR]: "" }}
+          src={e.bild_url}
+          alt="Die Stelle beim Setzen der Anmerkung"
+          style={{
+            position: "fixed",
+            left: rahmen.left,
+            top: rahmen.top,
+            width: rahmen.width,
+            height: "auto",
+            zIndex: EBENE + 1,
+            pointerEvents: "none",
+            boxShadow: "0 4px 18px rgba(0,0,0,.25)",
+          }}
+        />
+      )}
+
+      {/* Karte mit Kommentar und Notiz */}
+      {e && karte && (
+        <div
+          {...{ [OVERLAY_ATTR]: "" }}
+          style={{
+            position: "fixed",
+            ...kartenStil(),
+            zIndex: EBENE + 2,
+            background: T.leiste,
+            color: T.text,
+            border: `1px solid ${T.kante}`,
+            borderRadius: 10,
+            boxShadow: "0 8px 26px rgba(0,0,0,.18)",
+            padding: "9px 11px",
+            font: `400 13px/1.45 ${T.schrift}`,
+          }}
+        >
+          <div style={{ display: "flex", justifyContent: "space-between", gap: 8 }}>
+            <p style={{ ...kleinStil }}>
+              {e.from_agency ? "Lenny" : (e.author_label ?? "Kunde")} · {datum(e.created_at)} · {normPfad(e.path)}
+              {e.review_status === "passt" ? " · ✓ abgenommen" : ""}
+            </p>
+            <button
+              type="button"
+              aria-label="Karte ausblenden"
+              onClick={() => setKarte(false)}
+              style={{ ...knopfStil, border: "none", background: "transparent", padding: 0, fontSize: 12 }}
+            >
+              ✕
+            </button>
+          </div>
+          <p style={{ margin: "4px 0 0", overflowWrap: "anywhere" }}>{e.body ?? "(eingekreist, ohne Text)"}</p>
+          <p style={{ margin: "6px 0 0", color: T.primaer, overflowWrap: "anywhere" }}>
+            <strong style={{ fontWeight: 600 }}>Geändert: </strong>
+            {e.change_note ?? <span style={{ color: T.leise }}>keine Notiz</span>}
+          </p>
+          {!hierSeite && <p style={{ ...kleinStil, marginTop: 6 }}>Seite wird geöffnet …</p>}
+          {fehlt && <p style={{ ...kleinStil, marginTop: 6, color: T.gefahr }}>Die Stelle gibt es auf dieser Fassung der Seite nicht mehr.</p>}
+          {!hatVorher && <p style={{ ...kleinStil, marginTop: 6 }}>Kein Vorher gespeichert (Anmerkung vor dem Prüfmodus).</p>}
+        </div>
+      )}
+
+      {/* Prüfleiste unten */}
+      <div
+        {...{ [OVERLAY_ATTR]: "" }}
+        role="toolbar"
+        aria-label="Prüfmodus"
+        style={{
+          position: "fixed",
+          left: "50%",
+          bottom: 78,
+          transform: "translateX(-50%)",
+          zIndex: EBENE + 2,
+          display: "flex",
+          alignItems: "center",
+          gap: 6,
+          padding: 6,
+          background: T.leiste,
+          border: `1px solid ${T.kante}`,
+          borderRadius: 12,
+          boxShadow: "0 8px 30px rgba(0,0,0,.2)",
+          maxWidth: "calc(100vw - 16px)",
+          flexWrap: "wrap",
+          justifyContent: "center",
+        }}
+      >
+        <button type="button" style={knopfStil} aria-label="Vorherige (Pfeil links)" onClick={() => blaettern(-1)}>
+          ‹
+        </button>
+        <span style={{ font: `600 13px/1 ${T.schrift}`, minWidth: 64, textAlign: "center" }}>
+          {eintraege === null ? "…" : liste.length ? `${idx + 1} / ${liste.length}` : "0"}
+        </span>
+        <button type="button" style={knopfStil} aria-label="Nächste (Pfeil rechts)" onClick={() => blaettern(1)}>
+          ›
+        </button>
+        <div role="group" aria-label="Vorher oder jetzt (Taste V)" style={{ display: "flex", gap: 2, padding: 2, border: `1px solid ${T.kante}`, borderRadius: 8 }}>
+          {segment("vorher", "Vorher")}
+          {segment("jetzt", "Jetzt")}
+        </div>
+        <button type="button" style={{ ...knopfStil, background: T.primaer, color: T.primaerText }} disabled={!e} onClick={() => void pruefen("passt")}>
+          Passt
+        </button>
+        <button type="button" style={{ ...knopfStil, color: T.gefahr }} disabled={!e} onClick={() => void pruefen("nochmal")}>
+          Nochmal
+        </button>
+        {!karte && (
+          <button type="button" style={knopfStil} onClick={() => setKarte(true)}>
+            Notiz
+          </button>
+        )}
+        <button
+          type="button"
+          style={knopfStil}
+          title="Nur ungeprüfte oder alle erledigten"
+          onClick={() => setFilter(filter === "offen" ? "alle" : "offen")}
+        >
+          {filter === "offen" ? "Ungeprüft" : "Alle"}
+        </button>
+        <button type="button" style={{ ...knopfStil, border: "none", background: "transparent" }} aria-label="Prüfmodus schließen" onClick={props.onSchliessen}>
+          ✕
+        </button>
+      </div>
+    </>
   );
 }
