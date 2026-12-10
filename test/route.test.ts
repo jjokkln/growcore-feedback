@@ -217,7 +217,7 @@ test("Status meldet Assistent und Ideen; Idee geht mit Autor an den Eingang", as
   process.env.KI_HILFE = "1";
   const ki = { produkt: "Testseite", wissen: "Nichts.", ziele: {} };
   const status = (await (await feedbackRoute({ ki }).GET(anfrage("/status", { ref: null }))).json()) as Record<string, unknown>;
-  assert.deepEqual(status, { an: true, assistent: true, ideen: true, bild: false, nachfrage: false, verschieben: false });
+  assert.deepEqual(status, { an: true, assistent: true, ideen: true, bild: false, nachfrage: false, verschieben: false, pruefung: false });
   const ohneKi = (await (await feedbackRoute().GET(anfrage("/status", { ref: null }))).json()) as Record<string, unknown>;
   assert.equal(ohneKi.assistent, false);
   process.env.KI_HILFE = "";
@@ -244,13 +244,13 @@ test("Sammelstelle ohne Assistent und Ideen (galdora-network): weder Knopf noch 
   statusVomEingang = () => Response.json({ an: true });
   const ki = { produkt: "Testseite", wissen: "Nichts.", ziele: {} };
   const route = feedbackRoute({ ki });
-  assert.deepEqual(await (await route.GET(anfrage("/status", { ref: null }))).json(), { an: true, assistent: false, ideen: false, bild: false, nachfrage: false, verschieben: false });
+  assert.deepEqual(await (await route.GET(anfrage("/status", { ref: null }))).json(), { an: true, assistent: false, ideen: false, bild: false, nachfrage: false, verschieben: false, pruefung: false });
   assert.equal((await route.POST(anfrage("/ideen", { method: "POST", body: JSON.stringify({ titel: "X", seite: "/" }) }))).status, 404);
   assert.equal((await route.POST(anfrage("/assistent", { method: "POST", body: "{}" }))).status, 503);
   assert.equal(aufrufe.length, 0);
   // Eigener Speicher, der nur `true` meldet: wie bisher, der Speicher entscheidet.
   const eigen = { liste: async () => [], anlegen: async () => { throw new Error(); }, antworten: async () => {}, erledigt: async () => {}, loeschen: async () => {}, idee: async () => {}, status: async () => true };
-  assert.deepEqual(await (await feedbackRoute({ speicher: eigen }).GET(anfrage("/status", { ref: null }))).json(), { an: true, assistent: false, ideen: true, bild: false, nachfrage: false, verschieben: false });
+  assert.deepEqual(await (await feedbackRoute({ speicher: eigen }).GET(anfrage("/status", { ref: null }))).json(), { an: true, assistent: false, ideen: true, bild: false, nachfrage: false, verschieben: false, pruefung: false });
   process.env.KI_HILFE = "";
 });
 
@@ -276,7 +276,7 @@ test("Schalter an: /status sagt an, der Rest läuft wie bisher", async () => {
   const { GET } = feedbackRoute();
   const antwort = await GET(anfrage("/status", { ref: null }));
   assert.equal(antwort.status, 200);
-  assert.deepEqual(await antwort.json(), { an: true, assistent: false, ideen: true, bild: false, nachfrage: false, verschieben: false });
+  assert.deepEqual(await antwort.json(), { an: true, assistent: false, ideen: true, bild: false, nachfrage: false, verschieben: false, pruefung: false });
   assert.equal((await GET(anfrage("/anmerkungen"))).status, 200);
   // 30 s gemerkt: zweimal gefragt, einmal bei der Sammelstelle.
   assert.equal(statusAufrufe, 1);
@@ -294,7 +294,7 @@ test("Schalter aus: /status sagt aus, alle anderen Pfade 404, kein Datenaufruf",
 
 test("Sammelstelle ohne Schalter (404) gilt als an, nicht erreichbar oder abgewiesen als aus", async () => {
   statusVomEingang = () => Response.json({ fehler: "Nicht gefunden." }, { status: 404 });
-  assert.deepEqual(await (await feedbackRoute().GET(anfrage("/status", { ref: null }))).json(), { an: true, assistent: false, ideen: false, bild: false, nachfrage: false, verschieben: false });
+  assert.deepEqual(await (await feedbackRoute().GET(anfrage("/status", { ref: null }))).json(), { an: true, assistent: false, ideen: false, bild: false, nachfrage: false, verschieben: false, pruefung: false });
 
   statusVomEingang = () => Response.json({ fehler: "Schlüssel ungültig." }, { status: 401 });
   assert.deepEqual(await (await feedbackRoute().GET(anfrage("/status", { ref: null }))).json(), { an: false });
@@ -313,7 +313,7 @@ test("ohne Schlüssel ist das Werkzeug aus, ohne die Sammelstelle zu fragen", as
 
 test("eigener Speicher ohne status(): an; mit status(): dessen Antwort", async () => {
   const leer = { liste: async () => [], anlegen: async () => { throw new Error(); }, antworten: async () => {}, erledigt: async () => {}, loeschen: async () => {} };
-  assert.deepEqual(await (await feedbackRoute({ speicher: leer }).GET(anfrage("/status", { ref: null }))).json(), { an: true, assistent: false, ideen: false, bild: false, nachfrage: false, verschieben: false });
+  assert.deepEqual(await (await feedbackRoute({ speicher: leer }).GET(anfrage("/status", { ref: null }))).json(), { an: true, assistent: false, ideen: false, bild: false, nachfrage: false, verschieben: false, pruefung: false });
   const aus = { ...leer, status: async () => false };
   const route = feedbackRoute({ speicher: aus });
   assert.deepEqual(await (await route.GET(anfrage("/status", { ref: null }))).json(), { an: false });
@@ -358,4 +358,30 @@ test("Personenliste: eigener Speicher ohne personen() liefert []", async () => {
     },
   });
   assert.deepEqual(await (await route.GET(anfrage("/personen"))).json(), { personen: [] });
+});
+
+// 0.20.0: Prüfmodus — nur mit Lennys Zugang, und nur wenn die Sammelstelle ihn meldet.
+test("Prüfmodus: ohne Zugang 403, mit Zugang die Liste der Sammelstelle; Abnahme mit Zugang", async () => {
+  statusVomEingang = () => Response.json({ an: true, pruefung: true });
+  antwortVomEingang = () => Response.json({ eintraege: [{ id: "x" }], ok: true });
+  const route = feedbackRoute();
+  const ohne = await route.POST(anfrage("/pruefung", { method: "POST", body: "{}" }));
+  assert.equal(ohne.status, 403);
+  assert.equal(aufrufe.length, 0);
+
+  const kopf = { "x-gcf-agentur": "gcl_testzugang.signatur1234" };
+  const mit = await route.POST(anfrage("/pruefung", { method: "POST", body: "{}", headers: kopf }));
+  assert.equal(mit.status, 200);
+  assert.deepEqual(await mit.json(), { eintraege: [{ id: "x" }] });
+  assert.ok(aufrufe[0].url.endsWith("/api/feedback/pruefung"));
+  assert.deepEqual(JSON.parse(String(aufrufe[0].init.body)), { agentur: "gcl_testzugang.signatur1234" });
+
+  const id = "11111111-1111-4111-8111-111111111111";
+  const ohneAb = await route.PATCH(anfrage(`/anmerkungen/${id}`, { method: "PATCH", body: JSON.stringify({ pruefung: "passt" }) }));
+  assert.equal(ohneAb.status, 403);
+  const ab = await route.PATCH(anfrage(`/anmerkungen/${id}`, { method: "PATCH", body: JSON.stringify({ pruefung: "passt" }), headers: kopf }));
+  assert.equal(ab.status, 200);
+  const gesendet = JSON.parse(String(aufrufe.at(-1)!.init.body));
+  assert.equal(gesendet.pruefung, "passt");
+  assert.equal(gesendet.agentur, "gcl_testzugang.signatur1234");
 });

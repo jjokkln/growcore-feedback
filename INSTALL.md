@@ -262,6 +262,12 @@ Der Schalter gilt genauso: sichtbar erst bei `{ an: true }` von `/api/feedback/s
 
 ## Änderungen
 
+- **v0.20.0** (2026-12-10): **Prüfmodus: vorher, was geändert wurde, jetzt.**
+  - **Vorher:** Jede neue Anmerkung speichert den Text der Stelle (`vorher_text`, kleinster Textblock unter der Marke, bis 2000 Zeichen). Auf `/admin` nur der Block selbst und höchstens 300 Zeichen, nie ein Bild (dort stehen Daten anderer Menschen). In `datensparsam`-Apps nichts.
+  - **Prüfmodus für Lenny mit Zugang:** Knopf „Prüfen“ in der Leiste. Je erledigter Anmerkung: Kommentar, Vorher (Text, Bild der Stelle), die interne Änderungsnotiz und „Zur Stelle“ (die Seite selbst ist das Jetzt). „Passt“ nimmt ab, „Nochmal“ öffnet wieder. Route `POST /pruefung` und `PATCH /anmerkungen/:id` mit `{ pruefung }`, beide nur mit `x-gcf-agentur`; die Sammelstelle prüft den Zugang und antwortet sonst 403.
+  - Die Änderungsnotiz schreibt GrowCore beim Erledigen (Projektraum-MCP `feedback_erledigt` mit `notiz`). Sie ist intern und erreicht nie einen Kunden.
+  - Neu im `FeedbackSpeicher` (optional): `pruefung`, `pruefen`. Status der Sammelstelle kennt `pruefung`. Der Projektraum kann es ab Commit „Feedback: Prüfmodus“ (Migration `20261210010000_feedback_pruefung`).
+
 - **v0.19.1** (2026-11-26): **Lenny mit Zugang verschiebt jeden Punkt**, auch die der Kunden (Besucher weiter nur ihre eigenen). Braucht den Projektraum ab Commit „Feedback: Lenny verschiebt jeden Punkt“.
 
 - **v0.19.0** (2026-11-26): **Punkte nachträglich verschieben, Punkt sitzt dort, wo geklickt wurde.**

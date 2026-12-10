@@ -5,6 +5,7 @@ import {
   bewertungSchema,
   nachfrageSchema,
   erledigtSchema,
+  pruefenSchema,
   verschiebenSchema,
   ideeSchema,
   neueAnmerkungSchema,
@@ -166,6 +167,8 @@ export function feedbackRoute(optionen: FeedbackRouteOptionen = {}) {
   // Verschieben (0.19.0): nur, wenn die Sammelstelle es ausdrücklich meldet. Eine ältere
   // Sammelstelle würde ein PATCH mit `lage` als „ungültige Änderung“ abweisen.
   const verschiebenAn = async () => Boolean(speicher.verschieben) && (await sammelstelle()).verschieben === true;
+  // Prüfmodus (0.20.0): nur, wenn die Sammelstelle ihn ausdrücklich meldet.
+  const pruefungAn = async () => Boolean(speicher.pruefung) && (await sammelstelle()).pruefung === true;
   const nachfrageAn = async () =>
     Boolean(speicher.nachfrage) && process.env.KI_HILFE === "1" && (await sammelstelle()).nachfrage === true;
 
@@ -194,6 +197,7 @@ export function feedbackRoute(optionen: FeedbackRouteOptionen = {}) {
         bild: await bildAn(),
         nachfrage: await nachfrageAn(),
         verschieben: await verschiebenAn(),
+        pruefung: await pruefungAn(),
       });
     }
     if (!(await zentralAn())) return fehler(404, "Das Feedback-Werkzeug ist ausgeschaltet.");
@@ -208,6 +212,7 @@ export function feedbackRoute(optionen: FeedbackRouteOptionen = {}) {
       if (bereich === "ideen" && methode === "POST" && !id) return await idee(request, autor);
       if (bereich === "ki-bewertung" && methode === "POST" && !id) return await bewertung(request, autor);
       if (bereich === "nachfrage" && methode === "POST" && !id) return await nachfrage(request, autor);
+      if (bereich === "pruefung" && methode === "POST" && !id) return await pruefung(request);
       return fehler(404, "Nicht gefunden.");
     } catch (e) {
       if (e instanceof EingangFehler) return fehler(e.status, e.message);
@@ -259,6 +264,13 @@ export function feedbackRoute(optionen: FeedbackRouteOptionen = {}) {
       if (lage.success) {
         if (!speicher.verschieben || !(await verschiebenAn())) return fehler(501, "Verschieben geht hier nicht.");
         await speicher.verschieben(id, lage.data.lage, autor, agenturAus(request));
+        return json({ ok: true });
+      }
+      const abnahme = pruefenSchema.safeParse(roh);
+      if (abnahme.success) {
+        const agentur = agenturAus(request);
+        if (!speicher.pruefen || !agentur || !(await pruefungAn())) return fehler(403, "Nur mit Lennys Zugang.");
+        await speicher.pruefen(id, abnahme.data.pruefung, autor, agentur);
         return json({ ok: true });
       }
       const eingabe = erledigtSchema.safeParse(roh);
@@ -324,6 +336,17 @@ export function feedbackRoute(optionen: FeedbackRouteOptionen = {}) {
     if (!eingabe.success) return fehler(400, "Ungültige Bewertung.");
     await speicher.bewerten(eingabe.data, autor);
     return json({ ok: true });
+  }
+
+  /**
+   * Prüfmodus (0.20.0): erledigte Anmerkungen mit Vorher und interner Änderungsnotiz.
+   * Nur mit Lennys Zugang (Kopf `x-gcf-agentur`); geprüft wird er in der Sammelstelle,
+   * die ohne gültigen Zugang 403 antwortet. Die Notiz erreicht so nie einen Kunden.
+   */
+  async function pruefung(request: Request): Promise<Response> {
+    const agentur = agenturAus(request);
+    if (!speicher.pruefung || !agentur || !(await pruefungAn())) return fehler(403, "Nur mit Lennys Zugang.");
+    return json({ eintraege: await speicher.pruefung(agentur) });
   }
 
   async function nachfrage(request: Request, autor: Autor | null): Promise<Response> {

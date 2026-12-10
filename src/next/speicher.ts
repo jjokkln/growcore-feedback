@@ -1,5 +1,5 @@
 import type { Stelle } from "../core/assistent.ts";
-import type { Anmerkung, Antwort, Autor, KiNachricht, NachfrageEingabe, NeueAnmerkung, NeueBewertung, NeueIdee, NeueLage } from "../core/typen.ts";
+import type { Anmerkung, Antwort, Autor, KiNachricht, NachfrageEingabe, NeueAnmerkung, NeueBewertung, NeueIdee, NeueLage, PruefEintrag } from "../core/typen.ts";
 import type { SammelstellenWissen } from "./anweisungen.ts";
 import { eingang, eingangPersonen, eingangStatus, eingangStrom } from "./eingang.ts";
 import { nachfrageAntwortSchema } from "../core/typen.ts";
@@ -96,6 +96,13 @@ export interface FeedbackSpeicher {
    */
   status?(): Promise<boolean | SammelstellenStatus>;
   /**
+   * Optional (0.20.0): Prüfmodus. Erledigte Anmerkungen mit Vorher, interner Änderungsnotiz
+   * und Abnahme. Nur mit Lennys Zugang; die Sammelstelle prüft ihn und antwortet sonst 403.
+   */
+  pruefung?(agentur: string): Promise<PruefEintrag[]>;
+  /** Optional (0.20.0): Lennys Abnahme einer Anmerkung, „nochmal“ öffnet sie wieder. */
+  pruefen?(id: string, pruefung: "passt" | "nochmal", autor: Autor, agentur: string): Promise<void>;
+  /**
    * Optional (0.9.0): Wer darf sich als Autor auswählen? Anzeigenamen, gepflegt bei der
    * Sammelstelle. Leer oder ohne diese Funktion bleibt es beim freien Namensfeld.
    */
@@ -113,6 +120,8 @@ export type SammelstellenStatus = {
   nachfrage?: boolean;
   /** 0.19.0: Die Sammelstelle nimmt eine neue Stelle für Punktmarken an (PATCH mit `lage`). */
   verschieben?: boolean;
+  /** 0.20.0: Die Sammelstelle speichert den Vorher-Text und kennt den Prüfmodus. */
+  pruefung?: boolean;
 };
 
 /** Der Standard: alles über den Projektschlüssel an den Eingang im Projektraum. */
@@ -154,6 +163,11 @@ export const eingangsSpeicher: FeedbackSpeicher = {
     const antwort = await eingang<unknown>("/nachfrage", { method: "POST", body: eingabe });
     const geprueft = nachfrageAntwortSchema.safeParse(antwort);
     return geprueft.success ? geprueft.data.fragen : [];
+  },
+  pruefung: async (agentur) =>
+    (await eingang<{ eintraege: PruefEintrag[] }>("/pruefung", { method: "POST", body: { agentur } })).eintraege,
+  pruefen: async (id, pruefung, autor, agentur) => {
+    await eingang(`/anmerkungen/${id}`, { method: "PATCH", body: { pruefung, author: autor, agentur } });
   },
   erweitert: true,
   status: eingangStatus,

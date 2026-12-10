@@ -118,8 +118,9 @@ export async function eingangStatus(): Promise<{
   bild: boolean;
   nachfrage: boolean;
   verschieben: boolean;
+  pruefung: boolean;
 }> {
-  const aus = { an: false, assistent: false, ideen: false, bild: false, nachfrage: false, verschieben: false };
+  const aus = { an: false, assistent: false, ideen: false, bild: false, nachfrage: false, verschieben: false, pruefung: false };
   const schluessel = process.env.GROWCORE_FEEDBACK_KEY?.trim();
   if (!schluessel) return aus;
   const basis = (process.env.GROWCORE_FEEDBACK_URL?.trim() || STANDARD_URL).replace(/\/$/, "");
@@ -140,6 +141,7 @@ export async function eingangStatus(): Promise<{
       bild?: unknown;
       nachfrage?: unknown;
       verschieben?: unknown;
+      pruefung?: unknown;
     };
     return {
       an: daten.an === true,
@@ -148,6 +150,7 @@ export async function eingangStatus(): Promise<{
       bild: daten.bild === true,
       nachfrage: daten.nachfrage === true,
       verschieben: daten.verschieben === true,
+      pruefung: daten.pruefung === true,
     };
   } catch (e) {
     console.error("[feedback] Eingang nicht erreichbar:", e instanceof Error ? e.message : e);

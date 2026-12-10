@@ -5,7 +5,7 @@
  * ist der Nachweis „das ist meine Anmerkung" und wird nur an den eigenen
  * Server geschickt, nie an andere Besucher ausgeliefert.
  */
-import type { Anmerkung, NeueAnmerkung, NeueBewertung, NeueIdee, NeueLage } from "../core/typen.ts";
+import type { Anmerkung, NeueAnmerkung, NeueBewertung, NeueIdee, NeueLage, PruefEintrag } from "../core/typen.ts";
 import { agenturZugang } from "./agentur.ts";
 
 const BASIS = "/api/feedback";
@@ -101,6 +101,10 @@ export const feedbackApi = {
   verschieben: (id: string, lage: NeueLage) =>
     rufe<{ ok: true }>(`/anmerkungen/${id}`, { method: "PATCH", body: JSON.stringify({ lage }) }),
   loeschen: (id: string) => rufe<{ ok: true }>(`/anmerkungen/${id}`, { method: "DELETE", body: "{}" }),
+  /** 0.20.0: Prüfmodus, nur mit Lennys Zugang (Kopf `x-gcf-agentur`). */
+  pruefung: () => rufe<{ eintraege: PruefEintrag[] }>("/pruefung", { method: "POST", body: "{}" }),
+  pruefen: (id: string, pruefung: "passt" | "nochmal") =>
+    rufe<{ ok: true }>(`/anmerkungen/${id}`, { method: "PATCH", body: JSON.stringify({ pruefung }) }),
   /** 0.12.0: eine Idee an Lenny (im Projektraum ein Vorschlag). */
   idee: (idee: NeueIdee) => rufe<{ ok: true }>("/ideen", { method: "POST", body: JSON.stringify(idee) }),
   /**

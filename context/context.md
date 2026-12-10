@@ -27,6 +27,7 @@ Feedback-Eingang des Projektraums (lennys-projekte.de), dort läuft auch die KI.
 | Anmerkungen an Elementen verankern | `src/core/anker.ts` (`data-review-anker`) |
 | gekritzelte Kreise glätten | `src/core/form.ts` |
 | den Export als Markdown ändern | `src/core/export.ts` |
+| den Prüfmodus (Vorher, Änderungsnotiz, Passt/Nochmal) ändern | `PruefListe` in `src/react/overlay.tsx`, Vorher-Text in `src/react/vorher.ts`, Route `pruefung` in `src/next/route.ts` |
 | die Rückfragen bei knappen Anmerkungen ändern | `src/core/nachfrage.ts`, Route `/nachfrage` in `src/next/route.ts` |
 | die Fassung ohne Next ändern | `src/standalone/index.tsx`, `src/node/index.ts`, Bau mit `scripts/standalone.mjs` |
 | eine neue Version herausgeben | `version` in `package.json`, Eintrag unter „Änderungen“ in `INSTALL.md`, Commit, Tag `vX.Y.Z`, pushen |
@@ -43,7 +44,7 @@ Feedback-Eingang des Projektraums (lennys-projekte.de), dort läuft auch die KI.
   - `src/next/` — Server: `route.ts`, `eingang.ts`, `speicher.ts`, `bremse.ts`, `anweisungen.ts`, `mount.tsx`.
   - `src/node/`, `src/standalone/` — Fassung ohne Next.
   - `standalone/gcf.js` — gebautes Bündel (300 KB), liegt **im Repo**, damit ein Einbau ohne eigenen Build es ausliefern kann.
-- **Route (`/api/feedback/*`):** `status` (GET, ohne Anmeldung), `anmerkungen` (GET, POST, PATCH, DELETE, mit Antworten und Erledigt), `personen`, `assistent` (KI, gestreamt), `ideen`, `ki-bewertung`, `nachfrage`. Ohne `FEEDBACK=1` antwortet sie überall 404.
+- **Route (`/api/feedback/*`):** `status` (GET, ohne Anmeldung), `anmerkungen` (GET, POST, PATCH, DELETE, mit Antworten und Erledigt), `personen`, `assistent` (KI, gestreamt), `ideen`, `ki-bewertung`, `nachfrage`, `pruefung` (nur mit Lennys Zugang, 0.20.0). Ohne `FEEDBACK=1` antwortet sie überall 404.
 - **Datenfluss:** Overlay im Browser → eigene Route der Kunden-App → `eingang.ts` mit `GROWCORE_FEEDBACK_KEY` (nur Server) → Projektraum. Den Schlüssel bekommt der Browser nie. Eine Bremse je Besucher in `bremse.ts` (im Speicher der Instanz), die harte Grenze je Projekt zieht der Projektraum.
 - **Marken im Dokument:** Gespeichert wird ein Element plus Anteil in seiner Box, nie Pixel (`src/core/anker.ts`).
 - **Rollen:** Kunde (Farben rot und grün), Agentur (Blau, Vorname aus dem Zugang). Kein Konto, nur eine Zufallskennung im Browser (`gcf-autor`), die erst beim ersten Schreiben entsteht.

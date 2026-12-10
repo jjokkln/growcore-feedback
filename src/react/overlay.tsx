@@ -25,9 +25,10 @@ import { glaetteZug, type Form } from "../core/form.ts";
 import { istKnapp } from "../core/nachfrage.ts";
 import { ALLE_SEITEN, FARBNAME, FARBWERT, KUNDEN_FARBEN, agenturArt, vorname, type KundenFarbe, type Punkt } from "../core/konstanten.ts";
 // Nur Typen: zod bleibt aus dem Browser-Bündel.
-import type { Anmerkung, NeueAnmerkung, NeueIdee, NeueLage } from "../core/typen.ts";
+import type { Anmerkung, NeueAnmerkung, NeueIdee, NeueLage, PruefEintrag } from "../core/typen.ts";
 import { agenturAbmelden, useAgentur, type Agentur } from "./agentur.ts";
 import { stelleAlsBild } from "./bild.ts";
+import { istVerwaltung, textDerStelle } from "./vorher.ts";
 import { feedbackApi, gespeicherterName, nameMerken } from "./client.ts";
 import { useKiEinwilligung } from "./einwilligung.ts";
 import { ermittleUmgebung } from "./umgebung.ts";
@@ -198,7 +199,7 @@ function Overlay({ projekt, einstellung }: { projekt: string; einstellung: Overl
   const [offen, setOffen] = useState<string | null>(null);
   const [listeAufRoh, setListeAuf] = useState(false);
   /** Das Feld „Idee“ (0.12.0) — nur, wenn die Route Ideen annimmt. */
-  const { ideen, bild, nachfrage, verschieben: kannVerschieben } = useFaehigkeiten();
+  const { ideen, bild, nachfrage, verschieben: kannVerschieben, pruefung } = useFaehigkeiten();
   /** Die Rückfragen sind KI: Sie laufen nur mit der Einwilligung, die der Assistent einholt (0.17.0). */
   const kiErlaubt = useKiEinwilligung();
   const [ideeAufRoh, setIdeeAuf] = useState(false);
@@ -229,6 +230,8 @@ function Overlay({ projekt, einstellung }: { projekt: string; einstellung: Overl
   const [laeuft, setLaeuft] = useState(false);
   /** Eine Anmerkung auf einer ANDEREN Seite, zu der die Liste gerade springt. */
   const [sprung, setSprung] = useState<Anmerkung | null>(null);
+  // Prüfmodus (0.20.0): nur für Lenny mit Zugang und nur, wenn die Sammelstelle ihn kennt.
+  const [pruefAuf, setPruefAuf] = useState(false);
 
   // Freihand: der Zug, der gerade entsteht (Viewport-Koordinaten).
   const zugRef = useRef<Punkt[]>([]);
@@ -593,7 +596,13 @@ function Overlay({ projekt, einstellung }: { projekt: string; einstellung: Overl
     // Umgebung immer (nur Gerät und Seite, nichts Persönliches), Bild nur, wenn die Sammelstelle
     // es annimmt, die App nicht datensparsam ist und es keine Anmerkung von Lenny ist (0.17.0).
     let ergaenzt: NeueAnmerkung = { ...eingabe, umgebung: ermittleUmgebung() };
-    if (bild && !einstellung.datensparsam && !lenny && eingabe.anchor_selector !== "body") {
+    // 0.20.0: das „Vorher“ für den Prüfmodus, der Text der Stelle in diesem Moment.
+    if (pruefung) {
+      const vorher = textDerStelle(eingabe, Boolean(einstellung.datensparsam));
+      if (vorher) ergaenzt = { ...ergaenzt, vorher_text: vorher };
+    }
+    // Auf Verwaltungsseiten nie ein Bild (0.20.0): Dort stehen Daten anderer Menschen.
+    if (bild && !einstellung.datensparsam && !lenny && !istVerwaltung() && eingabe.anchor_selector !== "body") {
       const anker = findeAnker(eingabe.anchor_selector);
       const screenshot = anker ? await stelleAlsBild(anker) : null;
       if (screenshot) ergaenzt = { ...ergaenzt, screenshot };
@@ -1246,6 +1255,15 @@ function Overlay({ projekt, einstellung }: { projekt: string; einstellung: Overl
         offeneAnzahl={offeneAnzahl}
         listeAuf={listeAuf}
         setListeAuf={setListeAuf}
+        pruefbar={Boolean(lenny && pruefung)}
+        pruefAuf={pruefAuf}
+        setPruefAuf={(auf) => {
+          setPruefAuf(auf);
+          if (auf) {
+            setListeAuf(false);
+            setIdeeAuf(false);
+          }
+        }}
         ideen={ideen}
         ideeAuf={ideeAuf}
         setIdeeAuf={(auf) => {
@@ -1296,6 +1314,27 @@ function Overlay({ projekt, einstellung }: { projekt: string; einstellung: Overl
           }}
           onAbhaken={(n) => void mitMeldung(feedbackApi.erledigt(n.id, !n.done))}
           onKopieren={() => void exportieren()}
+        />
+      )}
+
+      {pruefAuf && lenny && pruefung && (
+        <PruefListe
+          pfad={pfad}
+          onSchliessen={() => setPruefAuf(false)}
+          onMeldung={setMeldung}
+          onNeuLaden={() => void neuLaden()}
+          onSpringen={(e) => {
+            const n = alle.find((x) => x.id === e.id);
+            setZeigeErledigte(true);
+            if (normPfad(e.path) !== pfad) {
+              setOffen(null);
+              if (n) setSprung(n);
+              router.push(e.path);
+              return;
+            }
+            if (n) setOffen(n.id);
+            findeAnker(e.anchor_selector)?.scrollIntoView({ block: "center", behavior: "smooth" });
+          }}
         />
       )}
 
@@ -1354,6 +1393,9 @@ function Leiste(props: {
   offeneAnzahl: number;
   listeAuf: boolean;
   setListeAuf: (b: boolean) => void;
+  pruefbar: boolean;
+  pruefAuf: boolean;
+  setPruefAuf: (b: boolean) => void;
   ideen: boolean;
   ideeAuf: boolean;
   setIdeeAuf: (b: boolean) => void;
@@ -1659,6 +1701,19 @@ function Leiste(props: {
             </span>
             Erledigte
           </label>
+
+          {props.pruefbar && (
+            <button
+              type="button"
+              className="gcf-lb"
+              style={{ ...knopfStil, ...(props.pruefAuf ? { background: T.primaer, color: T.primaerText } : {}) }}
+              aria-pressed={props.pruefAuf}
+              title="Erledigte Anmerkungen prüfen: vorher, was geändert wurde, jetzt"
+              onClick={() => props.setPruefAuf(!props.pruefAuf)}
+            >
+              Prüfen
+            </button>
+          )}
         </div>
 
         {props.lenny && (
@@ -2631,6 +2686,228 @@ function SeitenListe(props: {
           Für eine E-Mail oder ein Dokument: alle Seiten, mit Antworten, {offenAlle} davon offen.
         </p>
       </div>
+    </aside>
+  );
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+
+/**
+ * Prüfmodus (0.20.0, Lenny): je erledigter Anmerkung der Kundenkommentar, das „Vorher“
+ * (Text der Stelle beim Setzen, Bild der Stelle, falls es eins gibt), die interne Notiz,
+ * was GrowCore geändert hat, und „Zur Stelle“ — die Seite selbst ist das „Jetzt“.
+ * „Passt“ nimmt ab, „Nochmal“ öffnet die Anmerkung wieder. Die Daten kommen nur mit
+ * Lennys Zugang; ein Kunde bekommt die Notizen nie zu sehen.
+ */
+function PruefListe(props: {
+  pfad: string;
+  onSchliessen: () => void;
+  onSpringen: (e: PruefEintrag) => void;
+  onMeldung: (m: string) => void;
+  onNeuLaden: () => void;
+}) {
+  const [eintraege, setEintraege] = useState<PruefEintrag[] | null>(null);
+  const [filter, setFilter] = useLocalStorageState<"offen" | "alle">("gcf-pruef-filter", "offen");
+  const [nurSeite, setNurSeite] = useLocalStorageState<boolean>("gcf-pruef-seite", false);
+  const [bildGross, setBildGross] = useState<string | null>(null);
+
+  const laden = useCallback(async () => {
+    const antwort = await feedbackApi.pruefung();
+    if (!antwort.ok) {
+      props.onMeldung(antwort.fehler);
+      setEintraege([]);
+      return;
+    }
+    setEintraege(antwort.daten.eintraege);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  useEffect(() => {
+    void laden();
+  }, [laden]);
+
+  const pruefen = async (e: PruefEintrag, status: "passt" | "nochmal") => {
+    const antwort = await feedbackApi.pruefen(e.id, status);
+    if (!antwort.ok) return props.onMeldung(antwort.fehler);
+    setEintraege((alt) =>
+      (alt ?? []).map((x) =>
+        x.id === e.id ? { ...x, review_status: status, done: status === "passt" ? x.done : false } : x,
+      ),
+    );
+    if (status === "nochmal") props.onNeuLaden();
+  };
+
+  const alle = eintraege ?? [];
+  const sichtbar = alle
+    .filter((e) => (filter === "offen" ? e.review_status === null : true))
+    .filter((e) => !nurSeite || normPfad(e.path) === props.pfad);
+  const offen = alle.filter((e) => e.review_status === null).length;
+  const datum = (iso: string | null) =>
+    iso ? new Date(iso).toLocaleString("de-DE", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : "";
+
+  const abschnitt = (titel: string, inhalt: React.ReactNode, ton?: string) => (
+    <div style={{ marginTop: 8 }}>
+      <p style={{ ...kleinStil, fontWeight: 600, textTransform: "uppercase", letterSpacing: ".06em", color: ton ?? T.leise }}>{titel}</p>
+      <div style={{ font: `400 13px/1.45 ${T.schrift}`, color: T.text, marginTop: 2, whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>
+        {inhalt}
+      </div>
+    </div>
+  );
+
+  return (
+    <aside
+      {...{ [OVERLAY_ATTR]: "" }}
+      aria-label="Prüfmodus"
+      style={{
+        position: "fixed",
+        left: 16,
+        top: 16,
+        bottom: 78,
+        width: "min(400px, calc(100vw - 32px))",
+        zIndex: EBENE + 2,
+        display: "flex",
+        flexDirection: "column",
+        background: T.leiste,
+        color: T.text,
+        border: `1px solid ${T.kante}`,
+        borderRadius: 12,
+        boxShadow: "0 8px 30px rgba(0,0,0,.18)",
+      }}
+    >
+      <div style={{ padding: "12px 12px 8px", borderBottom: `1px solid ${T.kante}` }}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+          <h2 style={{ font: `600 13px/1.3 ${T.schrift}`, margin: 0 }}>Prüfen · {offen} ungeprüft</h2>
+          <button
+            type="button"
+            onClick={props.onSchliessen}
+            aria-label="Prüfmodus schließen"
+            style={{ ...knopfStil, border: "none", background: "transparent", padding: 2 }}
+          >
+            ✕
+          </button>
+        </div>
+        <p style={{ ...kleinStil, marginTop: 4 }}>
+          Vorher, was geändert wurde, und mit „Zur Stelle“ die Seite, wie sie jetzt ist.
+        </p>
+        <div style={{ display: "flex", gap: 4, marginTop: 8, flexWrap: "wrap" }}>
+          {(["offen", "alle"] as const).map((f) => (
+            <button
+              key={f}
+              type="button"
+              aria-pressed={filter === f}
+              onClick={() => setFilter(f)}
+              style={{ ...knopfStil, ...(filter === f ? { background: T.primaer, color: T.primaerText } : {}) }}
+            >
+              {f === "offen" ? "Ungeprüft" : "Alle"}
+            </button>
+          ))}
+          <button
+            type="button"
+            aria-pressed={nurSeite}
+            onClick={() => setNurSeite(!nurSeite)}
+            style={{ ...knopfStil, ...(nurSeite ? { background: T.primaer, color: T.primaerText } : {}) }}
+          >
+            Nur diese Seite
+          </button>
+        </div>
+      </div>
+
+      <div style={{ overflowY: "auto", padding: "4px 12px 12px", flex: 1 }}>
+        {eintraege === null && <p style={{ ...kleinStil, marginTop: 12 }}>Lädt …</p>}
+        {eintraege !== null && sichtbar.length === 0 && (
+          <p style={{ ...kleinStil, marginTop: 12 }}>
+            {filter === "offen" ? "Alles geprüft." : "Keine erledigten Anmerkungen."}
+          </p>
+        )}
+        {sichtbar.map((e) => (
+          <article
+            key={e.id}
+            style={{
+              marginTop: 10,
+              padding: 10,
+              border: `1px solid ${T.kante}`,
+              borderRadius: 9,
+              background: T.flaeche,
+              opacity: e.review_status === "passt" ? 0.65 : 1,
+            }}
+          >
+            <p style={{ ...kleinStil }}>
+              {normPfad(e.path)} · {e.anchor_label}
+            </p>
+            <p style={{ ...kleinStil, marginTop: 2 }}>
+              {e.from_agency ? "Lenny" : (e.author_label ?? "Kunde")} · {datum(e.created_at)}
+              {e.done_at ? ` · erledigt ${datum(e.done_at)}` : ""}
+              {e.review_status === "passt" ? " · ✓ abgenommen" : e.review_status === "nochmal" ? " · wieder offen" : ""}
+            </p>
+            {abschnitt("Anmerkung", e.body ?? (e.shape === "stroke" ? "(eingekreist, ohne Text)" : "—"))}
+            {abschnitt(
+              "Vorher",
+              e.before_text || e.bild_url ? (
+                <>
+                  {e.before_text && <span>„{e.before_text}“</span>}
+                  {e.bild_url && (
+                    <button
+                      type="button"
+                      onClick={() => setBildGross(e.bild_url)}
+                      style={{ display: "block", marginTop: e.before_text ? 6 : 0, padding: 0, border: "none", background: "none", cursor: "zoom-in" }}
+                      aria-label="Bild der Stelle vergrößern"
+                    >
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img src={e.bild_url} alt="Die Stelle beim Setzen der Anmerkung" style={{ maxWidth: "100%", borderRadius: 6, border: `1px solid ${T.kante}` }} />
+                    </button>
+                  )}
+                </>
+              ) : (
+                <span style={{ color: T.leise }}>Nicht gespeichert (Anmerkung vor dem Prüfmodus).</span>
+              ),
+            )}
+            {abschnitt(
+              "Geändert",
+              e.change_note ? e.change_note : <span style={{ color: T.leise }}>Keine Notiz.</span>,
+              T.primaer,
+            )}
+            <div style={{ display: "flex", gap: 6, marginTop: 10, flexWrap: "wrap" }}>
+              <button type="button" style={knopfStil} onClick={() => props.onSpringen(e)}>
+                Zur Stelle
+              </button>
+              <button
+                type="button"
+                style={{ ...knopfStil, ...(e.review_status === "passt" ? { background: T.primaer, color: T.primaerText } : {}) }}
+                onClick={() => void pruefen(e, "passt")}
+              >
+                Passt
+              </button>
+              <button
+                type="button"
+                style={{ ...knopfStil, color: T.gefahr }}
+                onClick={() => void pruefen(e, "nochmal")}
+              >
+                Nochmal
+              </button>
+            </div>
+          </article>
+        ))}
+      </div>
+
+      {bildGross && (
+        <button
+          type="button"
+          onClick={() => setBildGross(null)}
+          aria-label="Bild schließen"
+          style={{
+            position: "fixed",
+            inset: 0,
+            zIndex: EBENE + 4,
+            background: "rgba(0,0,0,.7)",
+            border: "none",
+            display: "grid",
+            placeItems: "center",
+            cursor: "zoom-out",
+          }}
+        >
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={bildGross} alt="Die Stelle beim Setzen der Anmerkung" style={{ maxWidth: "92vw", maxHeight: "88vh", borderRadius: 8 }} />
+        </button>
+      )}
     </aside>
   );
 }

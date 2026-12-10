@@ -110,6 +110,8 @@ export const neueAnmerkungSchema = z
     umgebung: umgebungSchema.optional(),
     /** 0.17.0: Bild der Stelle, nur wenn die Sammelstelle es annimmt (Status `bild`). */
     screenshot: bildSchema.optional(),
+    /** 0.20.0: Text der Stelle beim Anlegen (das „Vorher“ im Prüfmodus). */
+    vorher_text: z.string().max(2000).optional(),
   })
   .refine((w) => w.shape !== "pin" || Boolean(w.body), {
     message: "Ein Kommentar ohne Text wäre ein Punkt ohne Aussage.",
@@ -157,6 +159,36 @@ export type NachfrageEingabe = z.infer<typeof nachfrageSchema>;
 export const nachfrageAntwortSchema = z.object({ fragen: z.array(z.string().trim().min(1).max(300)).max(2) });
 
 export const erledigtSchema = z.object({ done: z.boolean() });
+
+/** 0.20.0: Lennys Abnahme im Prüfmodus. „nochmal“ öffnet die Anmerkung wieder. */
+export const pruefenSchema = z.object({ pruefung: z.enum(["passt", "nochmal"]) });
+
+/**
+ * Ein Eintrag im Prüfmodus (0.20.0), so wie der Browser ihn bekommt — nur mit Lennys Zugang.
+ * `notiz` ist intern (was GrowCore geändert hat), `vorher_text` der Text der Stelle beim
+ * Anlegen, `bild_url` ein kurz gültiger Link auf das Bild der Stelle.
+ */
+export type PruefEintrag = {
+  id: string;
+  path: string;
+  shape: "pin" | "stroke";
+  kind: string;
+  body: string | null;
+  anchor_selector: string;
+  anchor_label: string;
+  color: string;
+  from_agency: boolean;
+  author_label: string | null;
+  done: boolean;
+  done_at: string | null;
+  created_at: string;
+  before_text: string | null;
+  change_note: string | null;
+  change_note_at: string | null;
+  review_status: "passt" | "nochmal" | null;
+  reviewed_at: string | null;
+  bild_url: string | null;
+};
 
 /**
  * Neue Stelle einer Punktmarke (0.19.0): Anker, Beschriftung, Anteil und Notnagel
