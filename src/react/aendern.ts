@@ -236,13 +236,14 @@ export type Bearbeitung = { lesen: () => string; setzen: (text: string) => void;
 
 export function bearbeitenStarten(
   el: HTMLElement,
-  opt: { start?: string; punkt?: { x: number; y: number }; onFertig: () => void; onAbbruch: () => void },
+  opt: { start?: string; punkt?: { x: number; y: number }; fokus?: boolean; onFertig: () => void; onAbbruch: () => void },
 ): Bearbeitung {
   const kinder = Array.from(el.childNodes);
   const vorher = el.getAttribute("contenteditable");
   el.replaceChildren(...kinder.map((k) => k.cloneNode(true)));
   if (opt.start !== undefined) setzeText(el, opt.start);
   el.setAttribute("data-gcf-editor", "");
+  el.setAttribute("enterkeyhint", "done");
   try {
     el.contentEditable = "plaintext-only";
   } catch {
@@ -295,6 +296,7 @@ export function bearbeitenStarten(
 
   // Den Cursor dorthin, wo geklickt wurde; erst im nächsten Bild liegt die Fläche nicht mehr darüber.
   const bild = requestAnimationFrame(() => {
+    if (opt.fokus === false) return;
     el.focus({ preventScroll: true });
     const auswahl = window.getSelection();
     if (!auswahl) return;
@@ -331,6 +333,7 @@ export function bearbeitenStarten(
       el.removeEventListener("drop", nichtFallen);
       document.removeEventListener("click", klick, true);
       el.removeAttribute("data-gcf-editor");
+      el.removeAttribute("enterkeyhint");
       if (vorher === null) el.removeAttribute("contenteditable");
       else el.setAttribute("contenteditable", vorher);
       el.replaceChildren(...kinder);

@@ -79,8 +79,10 @@
   cursor: pointer;
   transition: transform 0.15s ease;
 }
-.gcf-stift:hover {
-  transform: translateY(-1px);
+@media (hover: hover) {
+  .gcf-stift:hover {
+    transform: translateY(-1px);
+  }
 }
 .gcf-stift-zahl {
   position: absolute;
@@ -132,10 +134,12 @@
     opacity 0.15s ease,
     background-color 0.15s ease;
 }
-.gcf-frage-standard:hover,
-.gcf-frage-standard[aria-expanded="true"] {
-  opacity: 1;
-  background: color-mix(in srgb, currentColor 10%, transparent);
+@media (hover: hover) {
+  .gcf-frage-standard:hover,
+  .gcf-frage-standard[aria-expanded="true"] {
+    opacity: 1;
+    background: color-mix(in srgb, currentColor 10%, transparent);
+  }
 }
 .gcf-frage:focus-visible {
   outline: 2px solid var(--gcf-primaer);
@@ -190,8 +194,10 @@
     border-color 0.15s ease,
     color 0.15s ease;
 }
-.gcf-haken:hover .gcf-haken-kasten {
-  border-color: var(--gcf-leise);
+@media (hover: hover) {
+  .gcf-haken:hover .gcf-haken-kasten {
+    border-color: var(--gcf-leise);
+  }
 }
 .gcf-haken input:checked + .gcf-haken-kasten {
   background: var(--gcf-primaer);
@@ -240,8 +246,10 @@
   border-radius: 5px;
   cursor: pointer;
 }
-.gcf-leise-knopf:hover {
-  color: var(--gcf-text);
+@media (hover: hover) {
+  .gcf-leise-knopf:hover {
+    color: var(--gcf-text);
+  }
 }
 .gcf-icon-knopf {
   display: inline-flex;
@@ -256,12 +264,16 @@
   color: var(--gcf-text);
   cursor: pointer;
 }
-.gcf-icon-knopf:hover {
-  background: var(--gcf-muted);
+@media (hover: hover) {
+  .gcf-icon-knopf:hover {
+    background: var(--gcf-muted);
+  }
 }
-.gcf-icon-knopf.gcf-primaer:hover {
-  background: var(--gcf-primaer);
-  opacity: 0.9;
+@media (hover: hover) {
+  .gcf-icon-knopf.gcf-primaer:hover {
+    background: var(--gcf-primaer);
+    opacity: 0.9;
+  }
 }
 .gcf-icon-knopf:disabled {
   opacity: 0.4;
@@ -302,8 +314,10 @@
   cursor: pointer;
   transition: transform 0.15s ease;
 }
-.gcf-ki-knopf:hover {
-  transform: translateY(-1px);
+@media (hover: hover) {
+  .gcf-ki-knopf:hover {
+    transform: translateY(-1px);
+  }
 }
 /* Auf dem Handy über der Anmerkungs-Leiste, nicht auf ihr. Ist die Leiste
    nur noch der Stift unten links, ist unten rechts wieder frei. */
@@ -333,8 +347,10 @@
   color: var(--gcf-text);
   transition: background-color 0.15s ease, border-color 0.15s ease;
 }
-.gcf-ki-einklappen:hover {
-  background: var(--gcf-kante);
+@media (hover: hover) {
+  .gcf-ki-einklappen:hover {
+    background: var(--gcf-kante);
+  }
 }
 .gcf-ki-hinweis {
   margin: 1px 0 0;
@@ -444,8 +460,10 @@
   cursor: pointer;
   text-align: left;
 }
-.gcf-vorschlag:hover {
-  background: var(--gcf-muted);
+@media (hover: hover) {
+  .gcf-vorschlag:hover {
+    background: var(--gcf-muted);
+  }
 }
 .gcf-fehler {
   font: 400 13px/1.45 var(--gcf-schrift);
@@ -543,8 +561,10 @@
   font: 600 12px/1.3 var(--gcf-schrift);
   cursor: pointer;
 }
-.gcf-zeigen:hover {
-  background: var(--gcf-flaeche);
+@media (hover: hover) {
+  .gcf-zeigen:hover {
+    background: var(--gcf-flaeche);
+  }
 }
 .gcf-hinweis {
   display: flex;
@@ -617,8 +637,10 @@
   cursor: grab;
   touch-action: none;
 }
-.gcf-karte-griff:hover {
-  background: var(--gcf-muted);
+@media (hover: hover) {
+  .gcf-karte-griff:hover {
+    background: var(--gcf-muted);
+  }
 }
 .gcf-karte-griff:active {
   cursor: grabbing;
@@ -783,9 +805,11 @@
   cursor: grab;
   touch-action: none;
 }
-.gcf-griff:hover {
-  background: var(--gcf-muted);
-  color: var(--gcf-text);
+@media (hover: hover) {
+  .gcf-griff:hover {
+    background: var(--gcf-muted);
+    color: var(--gcf-text);
+  }
 }
 .gcf-griff:active {
   cursor: grabbing;
@@ -881,8 +905,10 @@
   color: var(--gcf-text);
   cursor: pointer;
 }
-.gcf-daumen-knopf:hover {
-  background: var(--gcf-muted);
+@media (hover: hover) {
+  .gcf-daumen-knopf:hover {
+    background: var(--gcf-muted);
+  }
 }
 .gcf-daumen-knopf[aria-pressed="true"] {
   background: var(--gcf-primaer);
@@ -1001,15 +1027,259 @@ tr[data-gcf-weg] {
 .gcf-aendern {
   width: 300px;
 }
-@media (max-width: 767px) {
-  .gcf-aendern {
-    width: calc(100vw - 16px);
+.gcf-ki-wuensche {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+/* ── Bedienung mit dem Finger (0.23.0) ───────────────────────────────────── */
+[data-review-ui] button,
+[data-review-ui] label {
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+}
+[data-review-ui] button:active:not([data-gcf-marke]) {
+  opacity: 0.7;
+}
+
+/* Dieselbe Bedingung wie SCHMAL in src/react/handy.ts. */
+@media (max-width: 767px), (pointer: coarse) and (max-height: 500px) {
+  /* Die Leiste: fest am unteren Rand, fünf gleich große Felder. */
+  .gcf-leiste.gcf-handy {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    width: auto;
+    max-width: none;
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+    background: var(--gcf-leiste);
+    color: var(--gcf-text);
+    border-top: 1px solid var(--gcf-kante);
+    box-shadow: 0 -6px 24px rgba(0, 0, 0, 0.18);
   }
-  /* Nur das Nötigste, damit der Text sichtbar bleibt. Der gemerkte Name gilt weiter. */
+  .gcf-handy-tabs {
+    display: flex;
+    padding: 4px 4px;
+  }
+  .gcf-handy-tabs > [role="radiogroup"] {
+    display: flex;
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+  .gcf-handy-tabs button {
+    display: flex;
+    flex: 1 1 0;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    min-width: 0;
+    min-height: 54px;
+    padding: 4px 2px;
+    border: none;
+    border-radius: 12px;
+    background: transparent;
+    color: var(--gcf-text);
+    font: 500 11px/1.1 var(--gcf-schrift);
+    cursor: pointer;
+  }
+  .gcf-handy-tabs > button {
+    flex: 0 0 19%;
+  }
+  .gcf-handy-tabs button[aria-checked="true"],
+  .gcf-handy-tabs button[aria-expanded="true"] {
+    background: var(--gcf-primaer);
+    color: var(--gcf-primaer-text);
+    font-weight: 600;
+  }
+  .gcf-handy-tipp {
+    text-wrap: balance;
+    margin: 0;
+    padding: 9px 14px 5px;
+    font: 500 13px/1.35 var(--gcf-schrift);
+    text-align: center;
+  }
+  .gcf-handy-fassung {
+    display: flex;
+    gap: 3px;
+    margin: 6px 8px 2px;
+    padding: 3px;
+    border: 1px solid var(--gcf-kante);
+    border-radius: 11px;
+  }
+  .gcf-handy-fassung button {
+    flex: 1;
+    min-height: 38px;
+    border: none;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--gcf-text);
+    font: 500 14px/1 var(--gcf-schrift);
+  }
+  .gcf-handy-fassung button[aria-pressed="true"] {
+    background: var(--gcf-text);
+    color: var(--gcf-flaeche);
+    font-weight: 600;
+  }
+  .gcf-handy-mehr {
+    display: grid;
+    gap: 8px;
+    max-height: 60dvh;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 12px 12px 6px;
+  }
+  .gcf-handy-reihe {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .gcf-handy-knopf {
+    display: inline-flex;
+    flex: 1 1 auto;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    min-height: 46px;
+    padding: 0 12px;
+    border: 1px solid var(--gcf-kante);
+    border-radius: 11px;
+    background: var(--gcf-flaeche);
+    color: var(--gcf-text);
+    font: 500 14px/1.2 var(--gcf-schrift);
+  }
+  .gcf-handy-knopf[aria-checked="true"],
+  .gcf-handy-knopf[aria-pressed="true"] {
+    border: 2px solid var(--gcf-text);
+    font-weight: 600;
+  }
+
+  /* Alle Fenster werden Blätter am unteren Rand, über der Tastatur. */
+  .gcf-blatt {
+    top: auto !important;
+    left: 0 !important;
+    right: 0 !important;
+    bottom: var(--gcf-tastatur, 0px) !important;
+    width: auto !important;
+    max-width: none !important;
+    max-height: min(72dvh, calc(100dvh - var(--gcf-tastatur, 0px) - 60px)) !important;
+    transform: none !important;
+    border-radius: 18px 18px 0 0 !important;
+    border-left: none !important;
+    border-right: none !important;
+    border-bottom: none !important;
+    overscroll-behavior: contain;
+    animation: gcf-blatt-auf 0.2s ease-out;
+  }
+  .gcf-blatt:not(.gcf-blatt-hoch) {
+    padding-bottom: calc(12px + env(safe-area-inset-bottom, 0px)) !important;
+  }
+  .gcf-blatt-hoch {
+    height: 72dvh;
+  }
+  .gcf-blatt-hoch li button {
+    flex-shrink: 0;
+  }
+  html[data-gcf-tastatur] .gcf-blatt:not(.gcf-blatt-hoch) {
+    padding-bottom: 10px !important;
+  }
+  .gcf-aendern.gcf-blatt {
+    padding: 14px 14px;
+    gap: 10px !important;
+  }
+  /* Ein Blatt offen: Die Leiste macht Platz, wieder da mit dem Schließen. */
+  html:has(.gcf-blatt) .gcf-leiste.gcf-handy {
+    display: none;
+  }
+  /* Unten angedockt gibt es nichts zu verschieben. */
+  .gcf-blatt .gcf-ziehgriff {
+    display: none !important;
+  }
+
+  /* 44 px für den Finger. 16 px Schrift, sonst zoomt das iPhone beim Antippen ins Feld. */
+  .gcf-blatt button,
+  .gcf-blatt label:has(input) {
+    min-height: 44px !important;
+    min-width: 44px;
+    font-size: 14px !important;
+  }
+  .gcf-blatt input:not([type="radio"], [type="checkbox"]),
+  .gcf-blatt select,
+  .gcf-blatt textarea {
+    min-height: 44px;
+    border-radius: 10px !important;
+    font-size: 16px !important;
+  }
+  .gcf-blatt .gcf-fuss {
+    gap: 10px !important;
+  }
+  .gcf-blatt .gcf-fuss button {
+    flex: 1;
+    min-height: 48px !important;
+    border-radius: 11px !important;
+    font-size: 15px !important;
+  }
+  /* Der gemerkte Name gilt weiter, er muss nicht jedes Mal dastehen. */
   .gcf-aendern .gcf-nur-breit {
     display: none;
   }
-  html[data-gcf-aendert] .gcf-leiste {
+  /* KI-Wünsche in einer Reihe zum Wischen. */
+  .gcf-ki-wuensche {
+    flex-wrap: nowrap;
+    gap: 8px;
+    margin: 0 -14px;
+    padding: 0 14px;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scrollbar-width: none;
+  }
+  .gcf-ki-wuensche button {
+    flex: none;
+    padding: 0 14px !important;
+    border-radius: 999px !important;
+  }
+  /* Tastatur offen und der Cursor steht im Text der Seite: nur noch Speichern und Abbrechen. */
+  html[data-gcf-tastatur] .gcf-aendern[data-schreibt] .gcf-schreib-weg {
+    display: none !important;
+  }
+
+  /* Meldungen über der Leiste, nie auf ihr. */
+  .gcf-meldung {
+    bottom: calc(var(--gcf-leiste-hoehe, 0px) + var(--gcf-tastatur, 0px) + 14px) !important;
+    width: max-content;
+    max-width: calc(100vw - 32px) !important;
+    border-radius: 14px !important;
+    text-align: center;
+  }
+  /* Mit offenem Blatt nach oben: Eine Fehlermeldung darf Speichern nicht verdecken. */
+  html:has(.gcf-blatt) .gcf-meldung {
+    top: calc(env(safe-area-inset-top, 0px) + 12px) !important;
+    bottom: auto !important;
+  }
+  /* Das Blatt liegt unten fest; eine Linie dorthin liefe quer über den Text. */
+  .gcf-linie {
     display: none;
+  }
+  /* Punkte bleiben klein, lassen sich aber mit dem Finger treffen. */
+  button[data-gcf-marke]::after {
+    content: "";
+    position: absolute;
+    inset: -9px;
+  }
+}
+@keyframes gcf-blatt-auf {
+  from {
+    opacity: 0;
+    translate: 0 28px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .gcf-blatt {
+    animation: none !important;
   }
 }

@@ -34,7 +34,8 @@ import { useKiEinwilligung } from "./einwilligung.ts";
 import { ermittleUmgebung } from "./umgebung.ts";
 import { NEU_LADEN, offeneMelden, useEinstieg, useFaehigkeiten, useLeisteOffen, useWerkzeugAn } from "./einstieg.ts";
 import { useLocalStorageState, useMounted } from "./hooks.ts";
-import { Griff, Haken, Runter, Stift } from "./icons.tsx";
+import { Auge, Blase, Griff, Haken, Kringel, Mehr, Runter, Stift, TextStift } from "./icons.tsx";
+import { istSchmal, useSchmal, useTastatur } from "./handy.ts";
 import { AenderFeld, type AenderEntwurf, type AenderErgebnis } from "./aendern-feld.tsx";
 import { VorschlagsAnzeige, zielBei, zielSelektor, type Vorschlag } from "./aendern.ts";
 import { aenderungAlsText } from "../core/aenderung.ts";
@@ -223,6 +224,14 @@ function Overlay({ projekt, einstellung }: { projekt: string; einstellung: Overl
     setAendern(null);
   }
   const [meldung, setMeldung] = useState<string | null>(null);
+  // Meldungen gehen von selbst (0.23.0), je länger der Satz, desto später. Vorher blieben sie
+  // stehen, bis jemand darauf tippte, und verdeckten am Handy die Leiste.
+  useEffect(() => {
+    if (!meldung) return;
+    const id = window.setTimeout(() => setMeldung(null), 3500 + meldung.length * 45);
+    return () => window.clearTimeout(id);
+  }, [meldung]);
+  useTastatur(leisteOffen);
   const [laeuft, setLaeuft] = useState(false);
   /** Eine Anmerkung auf einer ANDEREN Seite, zu der die Liste gerade springt. */
   const [sprung, setSprung] = useState<Anmerkung | null>(null);
@@ -580,6 +589,21 @@ function Overlay({ projekt, einstellung }: { projekt: string; einstellung: Overl
     window.addEventListener("keydown", beiTaste);
     return () => window.removeEventListener("keydown", beiTaste);
   }, [aendern, entwurf, offen, listeAuf, modus]);
+
+  // Handy: Das Fenster liegt unten als Blatt. Säße die Stelle dahinter, rückt sie nach oben.
+  useEffect(() => {
+    if (!istSchmal()) return;
+    const y = offen
+      ? (() => {
+          const n = notizenRef.current.find((x) => x.id === offen);
+          const lage = n ? aktuellePunkte(n) : null;
+          return lage ? Math.min(...lage.punkte.map((p) => p.y)) : null;
+        })()
+      : (entwurf?.y ?? null);
+    if (y === null || (y > 70 && y < window.innerHeight * 0.4)) return;
+    window.scrollBy({ top: y - 140, behavior: "smooth" });
+    // Nur beim Öffnen; danach scrollt die Person selbst.
+  }, [offen, entwurf !== null]);
 
   // ── Klick daneben schließt das Fenster einer Anmerkung (0.13.0) ──────────
   // Wie jedes kleine Popup: Wer woandershin klickt, will es los sein (Lenny,
@@ -1117,6 +1141,7 @@ function Overlay({ projekt, einstellung }: { projekt: string; einstellung: Overl
           {sichtbare.map((n) => (
             <line
               key={`linie-${n.id}`}
+              className="gcf-linie"
               ref={(el) => {
                 if (el) linienRef.current.set(n.id, el);
                 else linienRef.current.delete(n.id);
@@ -1485,6 +1510,7 @@ function Overlay({ projekt, einstellung }: { projekt: string; einstellung: Overl
         <div
           {...{ [OVERLAY_ATTR]: "" }}
           role="status"
+          className="gcf-meldung"
           onClick={() => setMeldung(null)}
           style={{
             position: "fixed",
@@ -1540,6 +1566,8 @@ function Leiste(props: {
   const [offen, setOffen] = useLeisteOffen();
   const eingeklappt = !offen;
   const { knoepfe } = useEinstieg();
+  const schmal = useSchmal();
+  const [mehr, setMehr] = useState(false);
 
   // Verschiebbar (Lenny, 2026-10-01): Die Leiste liegt sonst unten in der
   // Mitte — genau dort, wo auf vielen Seiten der Inhalt steht, um den es
@@ -1618,7 +1646,7 @@ function Leiste(props: {
       beobachter.disconnect();
       html.style.removeProperty("--gcf-leiste-hoehe");
     };
-  }, [eingeklappt, knoepfe]);
+  }, [eingeklappt, knoepfe, schmal]);
 
   // Die KI-Hilfe rückt auf dem Handy nach unten, sobald die Leiste nur noch
   // ein Stift ist (styles.css). Ein Attribut statt geteiltem State: Die beiden
@@ -1665,6 +1693,152 @@ function Leiste(props: {
             </span>
           )}
         </button>
+      </aside>
+    );
+  }
+
+  if (schmal) {
+    const zeichen: Record<Modus, React.ReactNode> = {
+      ansehen: <Auge size={22} />,
+      aendern: <TextStift size={22} />,
+      kommentar: <Blase size={22} />,
+      zeichnen: <Kringel size={22} />,
+    };
+    const kurz: Record<Modus, string> = { ansehen: "Ansehen", aendern: "Ändern", kommentar: "Notiz", zeichnen: "Einkreisen" };
+    const tipp: Record<Modus, string | null> = {
+      ansehen: null,
+      aendern: "Tippe auf einen Text zum Ändern oder Löschen.",
+      kommentar: "Tippe auf die Stelle, um die es geht.",
+      zeichnen: "Kreise die Stelle mit dem Finger ein. Zum Scrollen auf „Ansehen“ wechseln.",
+    };
+    return (
+      <aside ref={leisteRef} {...{ [OVERLAY_ATTR]: "" }} aria-label="Anmerkungen" className="gcf-leiste gcf-handy" style={{ zIndex: EBENE + 2 }}>
+        {mehr && (
+          <div className="gcf-handy-mehr" id="gcf-handy-mehr">
+            {props.lenny ? (
+              <div role="radiogroup" aria-label="Art" className="gcf-handy-reihe">
+                {LENNY_ARTEN.map((a) => (
+                  <button key={a.wert} type="button" role="radio" aria-checked={props.lennyArt === a.wert} className="gcf-handy-knopf" onClick={() => props.setLennyArt(a.wert)}>
+                    {a.label}
+                  </button>
+                ))}
+              </div>
+            ) : (
+              <div role="radiogroup" aria-label="Farbe der Markierung" className="gcf-handy-reihe">
+                {KUNDEN_FARBEN.map((f) => (
+                  <button key={f} type="button" role="radio" aria-checked={props.farbe === f} className="gcf-handy-knopf" onClick={() => props.setFarbe(f)}>
+                    <span aria-hidden style={{ width: 16, height: 16, borderRadius: "50%", background: FARBWERT[f], flex: "none" }} />
+                    {f === "rot" ? "Muss geändert werden" : "Alles andere"}
+                  </button>
+                ))}
+              </div>
+            )}
+            <div className="gcf-handy-reihe">
+              <button
+                type="button"
+                className="gcf-handy-knopf"
+                aria-label={`Liste der Anmerkungen, ${props.offeneAnzahl} offen`}
+                onClick={() => {
+                  setMehr(false);
+                  props.setListeAuf(true);
+                }}
+              >
+                Alle ansehen ({props.offeneAnzahl})
+              </button>
+              {props.ideen && !props.lenny && (
+                <button
+                  type="button"
+                  className="gcf-handy-knopf"
+                  onClick={() => {
+                    setMehr(false);
+                    props.setIdeeAuf(true);
+                  }}
+                >
+                  Idee schicken
+                </button>
+              )}
+              {props.pruefbar && (
+                <button
+                  type="button"
+                  className="gcf-handy-knopf"
+                  aria-pressed={props.pruefAuf}
+                  onClick={() => {
+                    setMehr(false);
+                    props.setPruefAuf(!props.pruefAuf);
+                  }}
+                >
+                  Prüfen
+                </button>
+              )}
+            </div>
+            <label className="gcf-haken gcf-handy-knopf">
+              <input type="checkbox" checked={props.zeigeErledigte} onChange={(e) => props.setZeigeErledigte(e.target.checked)} />
+              <span aria-hidden className="gcf-haken-kasten">
+                <Haken size={11} />
+              </span>
+              Erledigte auch zeigen
+            </label>
+            <div className="gcf-handy-reihe">
+              {props.lenny && (
+                <button
+                  type="button"
+                  className="gcf-handy-knopf"
+                  onClick={() => {
+                    if (window.confirm(`Als ${vorname(props.lenny?.name) ?? "Lenny"} abmelden?`)) agenturAbmelden();
+                  }}
+                >
+                  Als {vorname(props.lenny.name) ?? "Lenny"} abmelden
+                </button>
+              )}
+              <button
+                type="button"
+                className="gcf-handy-knopf"
+                onClick={() => {
+                  setMehr(false);
+                  props.setModus("ansehen");
+                  props.setListeAuf(false);
+                  setOffen(false);
+                }}
+              >
+                Werkzeug schließen
+              </button>
+            </div>
+          </div>
+        )}
+        {!mehr && tipp[props.modus] && <p className="gcf-handy-tipp">{tipp[props.modus]}</p>}
+        {!mehr && props.vorschlaege > 0 && (
+          <div role="group" aria-label="Welche Fassung der Seite" className="gcf-handy-fassung">
+            {([false, true] as const).map((an) => (
+              <button key={String(an)} type="button" aria-pressed={props.zeigeVorschlaege === an} onClick={() => props.setZeigeVorschlaege(an)}>
+                {an ? `Vorschläge (${props.vorschlaege})` : "Original"}
+              </button>
+            ))}
+          </div>
+        )}
+        <div className="gcf-handy-tabs">
+          <div role="radiogroup" aria-label="Werkzeug">
+            {modi.map((m) => (
+              <button
+                key={m.wert}
+                type="button"
+                role="radio"
+                aria-checked={props.modus === m.wert}
+                aria-label={m.label}
+                onClick={() => {
+                  setMehr(false);
+                  props.setModus(m.wert);
+                }}
+              >
+                {zeichen[m.wert]}
+                <span aria-hidden>{kurz[m.wert]}</span>
+              </button>
+            ))}
+          </div>
+          <button type="button" aria-expanded={mehr} aria-controls="gcf-handy-mehr" onClick={() => setMehr(!mehr)}>
+            <Mehr size={22} />
+            <span>Mehr</span>
+          </button>
+        </div>
       </aside>
     );
   }
@@ -1970,6 +2144,7 @@ function IdeeFeld(props: {
     <aside
       {...{ [OVERLAY_ATTR]: "" }}
       role="dialog"
+      className="gcf-blatt"
       aria-labelledby="gcf-idee-titel"
       style={{
         position: "fixed",
@@ -2062,7 +2237,7 @@ function IdeeFeld(props: {
           />
         )
       )}
-      <div style={{ display: "flex", gap: 6, marginTop: 8, justifyContent: "flex-end" }}>
+      <div className="gcf-fuss" style={{ display: "flex", gap: 6, marginTop: 8, justifyContent: "flex-end" }}>
         <button type="button" style={knopfStil} onClick={props.onAbbruch}>
           Abbrechen
         </button>
@@ -2197,6 +2372,7 @@ function EntwurfsFeld(props: {
   return (
     <aside
       ref={asideRef}
+      className="gcf-blatt"
       {...{ [OVERLAY_ATTR]: "" }}
       role="dialog"
       aria-label="Neue Anmerkung"
@@ -2233,6 +2409,7 @@ function EntwurfsFeld(props: {
         </p>
         <button
           type="button"
+          className="gcf-ziehgriff"
           aria-label="Fenster verschieben (Pfeiltasten), Doppelklick legt es zurück"
           title="Ziehen zum Verschieben · Doppelklick: zurück"
           onPointerDown={(e) => {
@@ -2397,7 +2574,7 @@ function EntwurfsFeld(props: {
         />
       )}
       </div>
-      <div style={{ display: "flex", gap: 6, padding: "8px 12px 12px", justifyContent: "flex-end" }}>
+      <div className="gcf-fuss" style={{ display: "flex", gap: 6, padding: "8px 12px 12px", justifyContent: "flex-end" }}>
         <button type="button" style={knopfStil} onClick={props.onAbbruch}>
           {props.entwurf.zug ? "Verwerfen" : "Abbrechen"}
         </button>
@@ -2467,6 +2644,7 @@ function NotizFenster(props: {
 
   return (
     <aside
+      className="gcf-blatt"
       {...{ [OVERLAY_ATTR]: "", "data-anmerkung-fenster": "" }}
       role="dialog"
       aria-label={`${wer(notiz)}${props.nummer ? ` ${props.nummer}` : ""}`}
@@ -2499,6 +2677,7 @@ function NotizFenster(props: {
       >
         <button
           type="button"
+          className="gcf-ziehgriff"
           data-griff=""
           aria-label="Fenster verschieben (Pfeiltasten), Doppelklick legt es zurück an die Stelle"
           title="Ziehen zum Verschieben · Doppelklick: zurück an die Stelle"
@@ -2721,6 +2900,7 @@ function SeitenListe(props: {
     <aside
       {...{ [OVERLAY_ATTR]: "" }}
       data-gcf-liste=""
+      className="gcf-blatt gcf-blatt-hoch"
       aria-label="Liste der Anmerkungen"
       style={{
         // Links: Rechts liegt die KI-Hilfe, beide sollen gleichzeitig offen sein können.
@@ -2826,7 +3006,9 @@ function SeitenListe(props: {
                           style={{
                             ...kleinStil,
                             fontWeight: 600,
-                            color: n.done ? T.leise : T.primaer,
+                            // Nicht die Akzentfarbe: Gold auf Weiß ist nicht lesbar.
+                            color: n.done ? T.leise : T.text,
+                            textDecoration: "underline",
                             background: "none",
                             border: "none",
                             cursor: "pointer",

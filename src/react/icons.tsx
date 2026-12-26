@@ -93,3 +93,32 @@ export const Daumen = ({ size, runter }: P & { runter?: boolean }) => (
     <path d="M15 5.88 14 10h5.83a2 2 0 0 1 1.92 2.56l-2.33 8A2 2 0 0 1 17.5 22H4a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2h2.76a2 2 0 0 0 1.79-1.11L12 2a3.13 3.13 0 0 1 3 3.88Z" />
   </svg>
 );
+
+// Handy-Leiste (0.23.0): dort steht das Zeichen über dem Wort.
+export const Auge = ({ size }: P) => (
+  <svg {...basis(size)}>
+    <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z" />
+    <circle cx="12" cy="12" r="3" />
+  </svg>
+);
+export const TextStift = ({ size }: P) => (
+  <svg {...basis(size)}>
+    <path d="M4 7V5h12v2M10 5v13M7 18h5" />
+    <path d="M15 19l1-3 4.5-4.5 2 2L18 18z" />
+  </svg>
+);
+export const Blase = ({ size }: P) => (
+  <svg {...basis(size)}>
+    <path d="M21 11.5a8.4 8.4 0 0 1-12 7.6L3 21l1.9-6A8.4 8.4 0 1 1 21 11.5z" />
+  </svg>
+);
+export const Kringel = ({ size }: P) => (
+  <svg {...basis(size)}>
+    <path d="M19 8.5C17.5 5.500 14.500 4 11 4 6 4 3 7.500 3 12s3.500 8 8.500 8S21 16.500 21 12c0-2.500-1-4.500-3.500-5.500" />
+  </svg>
+);
+export const Mehr = ({ size }: P) => (
+  <svg {...basis(size)}>
+    <path d="M4 7h16M4 12h16M4 17h16" />
+  </svg>
+);

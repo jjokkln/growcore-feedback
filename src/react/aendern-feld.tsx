@@ -7,6 +7,7 @@ import { AENDERUNG_MAX, type AenderungArt } from "../core/aenderung.ts";
 import { bearbeitenStarten, leseText, type Bearbeitung, type Bereich, type Ziel } from "./aendern.ts";
 import { feedbackApi, gespeicherterName } from "./client.ts";
 import { UMSCHREIBEN_EINWILLIGUNG, UMSCHREIBEN_STAND } from "./einwilligung.ts";
+import { istSchmal, useSchmal } from "./handy.ts";
 import { useLocalStorageState } from "./hooks.ts";
 import { EBENE, T, kleinStil, knopfStil } from "./stil.ts";
 
@@ -66,6 +67,8 @@ export function AenderFeld(props: {
   const bearbeitungRef = useRef<Bearbeitung | null>(null);
 
   // KI (0.22.0): schreibt in denselben Text auf der Seite; „Zurück“ holt die Fassung davor.
+  const [schreibt, setSchreibt] = useState(false);
+  const schmal = useSchmal();
   const [kiLaeuft, setKiLaeuft] = useState(false);
   const [kiMeldung, setKiMeldung] = useState<string | null>(null);
   const [davor, setDavor] = useState<string | null>(null);
@@ -145,11 +148,21 @@ export function AenderFeld(props: {
     const b = bearbeitenStarten(ziel.text, {
       start: props.entwurf.start,
       punkt: props.entwurf.punkt,
+      // Am Handy erst die Auswahl zeigen, nicht gleich die Tastatur: Viele wollen „Löschen“ oder die KI.
+      fokus: !istSchmal(),
       onFertig: () => speichernRef.current(),
       onAbbruch: () => abbruchRef.current(),
     });
     bearbeitungRef.current = b;
+    // Solange im Text geschrieben wird, macht das Blatt am Handy Platz (feedback.css).
+    const text = ziel.text;
+    const an = () => setSchreibt(true);
+    const aus = () => setSchreibt(false);
+    text.addEventListener("focus", an);
+    text.addEventListener("blur", aus);
     return () => {
+      text.removeEventListener("focus", an);
+      text.removeEventListener("blur", aus);
       b.ende();
       bearbeitungRef.current = null;
     };
@@ -162,7 +175,7 @@ export function AenderFeld(props: {
     const html = document.documentElement;
     html.dataset.gcfAendert = "";
     const box = el.getBoundingClientRect();
-    if (window.innerWidth < 768) {
+    if (istSchmal()) {
       window.scrollBy({ top: box.top - 90, behavior: "instant" as ScrollBehavior });
     } else if (box.bottom + PLATZ > window.innerHeight && box.top < PLATZ) {
       // Weder darunter noch darüber ist Platz: Die Stelle rückt nach oben, das Fenster passt darunter.
@@ -187,11 +200,8 @@ export function AenderFeld(props: {
       }
       if (f) {
         const m = f.getBoundingClientRect();
-        if (window.innerWidth < 768) {
-          // Am unteren Rand des sichtbaren Bereichs, also über der Bildschirmtastatur.
-          const sicht = window.visualViewport;
-          const rand = sicht ? sicht.offsetTop + sicht.height : window.innerHeight;
-          f.style.transform = `translate3d(8px, ${Math.round(Math.max(8, rand - m.height - 8))}px, 0)`;
+        if (istSchmal()) {
+          // Als Blatt am unteren Rand, die Lage kommt aus feedback.css.
           f.style.visibility = "visible";
           id = requestAnimationFrame(setzen);
           return;
@@ -270,7 +280,8 @@ export function AenderFeld(props: {
         ref={fensterRef}
         {...{ [OVERLAY_ATTR]: "" }}
         role="dialog"
-        className="gcf-aendern"
+        className="gcf-aendern gcf-blatt"
+        data-schreibt={schreibt ? "" : undefined}
         aria-label={art === "text" ? "Text ändern" : "Bereich löschen"}
         style={{
           position: "fixed",
@@ -293,13 +304,13 @@ export function AenderFeld(props: {
         }}
       >
         {ziel.text && (
-          <div role="radiogroup" aria-label="Was soll passieren?" style={{ display: "flex", gap: 4 }}>
+          <div role="radiogroup" aria-label="Was soll passieren?" className="gcf-schreib-weg" style={{ display: "flex", gap: 4 }}>
             {reiter("text", "Text ändern")}
             {reiter("weg", "Löschen")}
           </div>
         )}
         {art === "text" ? (
-          <p className="gcf-nur-breit" style={{ ...kleinStil, fontSize: 12 }}>Schreib den Text direkt auf der Seite um, oder beschreib hier, was anders sein soll.</p>
+          <p className="gcf-schreib-weg" style={{ ...kleinStil, fontSize: 12 }}>{schmal ? "Tippe oben in den Text und schreib ihn um. Oder:" : "Schreib den Text direkt auf der Seite um, oder beschreib hier, was anders sein soll."}</p>
         ) : ziel.bereiche.length > 1 ? (
           <fieldset style={{ border: "none", margin: 0, padding: 0, display: "grid", gap: 2 }}>
             <legend style={{ ...kleinStil, padding: 0, marginBottom: 4 }}>Was soll weg?</legend>
@@ -314,6 +325,7 @@ export function AenderFeld(props: {
           <p style={{ font: `400 13px/1.4 ${T.schrift}`, margin: 0 }}>{bereich.label} löschen?</p>
         )}
         <input
+          className="gcf-schreib-weg"
           aria-label={art === "text" ? "Oder beschreiben, z. B. andere Farbe" : "Hinweis an Lenny (optional)"}
           placeholder={art === "text" ? "Oder beschreiben, z. B. andere Farbe" : "Hinweis an Lenny (optional)"}
           value={hinweis}
@@ -330,9 +342,9 @@ export function AenderFeld(props: {
           style={feldStil}
         />
         {props.mitKi && art === "text" && (
-          <div role="group" aria-label="Von der KI umschreiben lassen" style={{ display: "grid", gap: 5 }}>
+          <div role="group" aria-label="Von der KI umschreiben lassen" className="gcf-schreib-weg" style={{ display: "grid", gap: 5 }}>
             <span style={{ ...kleinStil, fontSize: 12 }}>KI schreibt für dich um:</span>
-            <div style={{ display: "flex", flexWrap: "wrap", gap: 4 }}>
+            <div className="gcf-ki-wuensche">
               {hinweis.trim() && (
                 <button
                   type="button"
@@ -400,7 +412,7 @@ export function AenderFeld(props: {
         )}
         {mitAuswahl && (
           <select
-            className={props.personen.includes(name) ? "gcf-nur-breit" : undefined}
+            className={props.personen.includes(name) ? "gcf-nur-breit" : "gcf-schreib-weg"}
             aria-label="Wer sind Sie?"
             value={andere ? "\u0000" : props.personen.includes(name) ? name : ""}
             onChange={(e) => {
@@ -438,7 +450,7 @@ export function AenderFeld(props: {
             {fehler}
           </p>
         )}
-        <div style={{ display: "flex", gap: 6, justifyContent: "flex-end" }}>
+        <div className="gcf-fuss" style={{ display: "flex", gap: 6, justifyContent: "flex-end" }}>
           <button type="button" style={knopfStil} onClick={props.onAbbruch}>
             Abbrechen
           </button>
