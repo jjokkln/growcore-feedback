@@ -990,10 +990,13 @@ tr[data-gcf-weg] {
 ::highlight(gcf-neu) {
   background-color: #c9efd5;
   color: #123d20;
+  /* Überschriften mit Farbverlauf füllen ihre Schrift durchsichtig. */
+  -webkit-text-fill-color: #123d20;
 }
 [data-gcf-geaendert] {
   background-color: #c9efd5 !important;
   color: #123d20 !important;
+  -webkit-text-fill-color: #123d20 !important;
 }
 .gcf-aendern {
   width: 300px;

@@ -63,6 +63,9 @@ export function AenderFeld(props: {
     const neu = bearbeitungRef.current?.lesen() ?? "";
     if (!neu) return setFehler("Der Text ist leer. Soll die Stelle ganz weg? Dann wähle „Löschen“.");
     if (neu.length > AENDERUNG_MAX) return setFehler(`Der Text ist zu lang (höchstens ${AENDERUNG_MAX} Zeichen).`);
+    if (neu === altRef.current && !hinweis.trim()) {
+      return setFehler("Noch nichts geändert. Schreib den Text um oder beschreib im Feld, was anders sein soll.");
+    }
     void props.onSpeichern({ art, el, alt: altRef.current, neu, wasWeg: "", hinweis }, name);
   };
   // Die Tastatur im Text ruft immer die aktuelle Fassung auf, ohne die Bearbeitung neu zu starten.
@@ -225,7 +228,7 @@ export function AenderFeld(props: {
           </div>
         )}
         {art === "text" ? (
-          <p className="gcf-nur-breit" style={{ ...kleinStil, fontSize: 12 }}>Schreib den Text direkt auf der Seite um. Enter speichert.</p>
+          <p className="gcf-nur-breit" style={{ ...kleinStil, fontSize: 12 }}>Schreib den Text direkt auf der Seite um, oder beschreib hier, was anders sein soll.</p>
         ) : ziel.bereiche.length > 1 ? (
           <fieldset style={{ border: "none", margin: 0, padding: 0, display: "grid", gap: 2 }}>
             <legend style={{ ...kleinStil, padding: 0, marginBottom: 4 }}>Was soll weg?</legend>
@@ -240,12 +243,14 @@ export function AenderFeld(props: {
           <p style={{ font: `400 13px/1.4 ${T.schrift}`, margin: 0 }}>{bereich.label} löschen?</p>
         )}
         <input
-          className={art === "text" ? "gcf-nur-breit" : undefined}
-          aria-label="Hinweis an Lenny (optional)"
-          placeholder="Hinweis an Lenny (optional)"
+          aria-label={art === "text" ? "Oder beschreiben, z. B. andere Farbe" : "Hinweis an Lenny (optional)"}
+          placeholder={art === "text" ? "Oder beschreiben, z. B. andere Farbe" : "Hinweis an Lenny (optional)"}
           value={hinweis}
           maxLength={500}
-          onChange={(e) => setHinweis(e.target.value)}
+          onChange={(e) => {
+            setHinweis(e.target.value);
+            setFehler(null);
+          }}
           onKeyDown={(e) => {
             if (e.key !== "Enter") return;
             e.preventDefault();

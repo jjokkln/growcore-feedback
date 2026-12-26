@@ -638,7 +638,7 @@ function Overlay({ projekt, einstellung }: { projekt: string; einstellung: Overl
     // es annimmt, die App nicht datensparsam ist und es keine Anmerkung von Lenny ist (0.17.0).
     let ergaenzt: NeueAnmerkung = { ...eingabe, umgebung: ermittleUmgebung() };
     // 0.20.0: das „Vorher“ für den Prüfmodus, der Text der Stelle in diesem Moment.
-    if (pruefung && !eingabe.aenderung) {
+    if (pruefung && !eingabe.vorher_text) {
       const vorher = textDerStelle(eingabe, Boolean(einstellung.datensparsam));
       if (vorher) ergaenzt = { ...ergaenzt, vorher_text: vorher };
     }
@@ -774,11 +774,9 @@ function Overlay({ projekt, einstellung }: { projekt: string; einstellung: Overl
    * Danach bleibt „Ändern“ an: Wer Texte durchgeht, hat selten nur einen.
    */
   const aenderungSpeichern = async (e: AenderErgebnis, name: string) => {
-    if (e.art === "text" && e.neu === e.alt) {
-      setAendern(null);
-      setMeldung("Der Text ist unverändert, nichts gespeichert.");
-      return;
-    }
+    // Text gelassen, aber etwas beschrieben („andere Farbe“): eine gewöhnliche Anmerkung an dieser Stelle.
+    const nurHinweis = e.art === "text" && e.neu === e.alt;
+    if (nurHinweis && !e.hinweis.trim()) return;
     if (mitNamen) nameMerken(name);
     const anker = sektionsWurzel(e.el);
     const anchor_selector = selektorPfad(anker) || "body";
@@ -788,13 +786,13 @@ function Overlay({ projekt, einstellung }: { projekt: string; einstellung: Overl
     const selektor = zielSelektor(e.el);
     const path = global ? ALLE_SEITEN : pfad;
     const aenderung = { art: e.art, selektor, alt: e.alt, neu: e.neu };
-    const ersetzt = alle.filter(
+    const ersetzt = nurHinweis ? [] : alle.filter(
       (n) => n.eigen && !n.done && n.path === path && n.aenderung?.selektor === selektor && n.aenderung.alt === e.alt,
     );
     const ok = await speichere({
       path,
       shape: "pin",
-      body: aenderungAlsText(aenderung, e.wasWeg, e.hinweis),
+      body: nurHinweis ? e.hinweis.trim() : aenderungAlsText(aenderung, e.wasWeg, e.hinweis),
       anchor_selector,
       anchor_label: stellenLabel(e.el, anker),
       points: [rahmen ? zuAnkerAnteil(box.right, box.top, rahmen) : { x: 0, y: 0 }],
@@ -802,13 +800,13 @@ function Overlay({ projekt, einstellung }: { projekt: string; einstellung: Overl
       color: farbe,
       viewport_width: window.innerWidth,
       vorher_text: e.alt || undefined,
-      aenderung,
+      ...(nurHinweis ? {} : { aenderung }),
     });
     // Bei einem Fehler bleibt das Feld offen, damit nichts Geschriebenes verloren geht.
     if (!ok) return;
     setAendern(null);
-    setZeigeVorschlaege(true);
-    setMeldung("Vorschlag gespeichert. Live geht er erst, wenn Lenny zustimmt.");
+    if (!nurHinweis) setZeigeVorschlaege(true);
+    setMeldung(nurHinweis ? "Anmerkung gespeichert." : "Vorschlag gespeichert. Live geht er erst, wenn Lenny zustimmt.");
     // Der eigene ältere Vorschlag für dieselbe Stelle ist damit überholt.
     for (const n of ersetzt) await feedbackApi.loeschen(n.id);
     if (ersetzt.length) await neuLaden();
