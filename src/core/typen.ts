@@ -177,6 +177,22 @@ export const nachfrageSchema = z.object({
 export type NachfrageEingabe = z.infer<typeof nachfrageSchema>;
 export const nachfrageAntwortSchema = z.object({ fragen: z.array(z.string().trim().min(1).max(300)).max(2) });
 
+/** „Formulier das für mich“ (0.22.0): Text der Stelle und der Wunsch dazu. */
+export const umschreibenSchema = z.object({
+  text: z.string().trim().min(1).max(AENDERUNG_MAX),
+  wunsch: z.string().trim().min(1).max(500),
+  stelle: z.string().trim().min(1).max(120),
+});
+export type UmschreibenEingabe = z.infer<typeof umschreibenSchema>;
+export const umschreibenAntwortSchema = z.object({
+  text: z.string().trim().min(1).max(AENDERUNG_MAX),
+  /** Zahlen, die vorher nirgends standen. Das Fenster bittet, sie zu prüfen. */
+  neue_zahlen: z.array(z.string().max(40)).max(50).default([]),
+  /** Was die KI aus dem Wunsch weggelassen hat, z. B. ein Heilversprechen. */
+  hinweis: z.string().max(300).nullish(),
+});
+export type UmschreibenAntwort = z.infer<typeof umschreibenAntwortSchema>;
+
 export const erledigtSchema = z.object({ done: z.boolean() });
 
 /** 0.20.0: Lennys Abnahme im Prüfmodus. „nochmal“ öffnet die Anmerkung wieder. */

@@ -232,7 +232,7 @@ export function zielSelektor(el: Element): string {
 
 // ─── Bearbeiten ────────────────────────────────────────────────────────────
 
-export type Bearbeitung = { lesen: () => string; ende: () => void };
+export type Bearbeitung = { lesen: () => string; setzen: (text: string) => void; ende: () => void };
 
 export function bearbeitenStarten(
   el: HTMLElement,
@@ -314,6 +314,12 @@ export function bearbeitenStarten(
   let offen = true;
   return {
     lesen: () => leseText(el, false),
+    // Immer von den Originalen aus, damit Fettes und Links beim richtigen Wort bleiben.
+    setzen: (text) => {
+      if (!offen) return;
+      el.replaceChildren(...kinder.map((k) => k.cloneNode(true)));
+      setzeText(el, text);
+    },
     ende: () => {
       if (!offen) return;
       offen = false;

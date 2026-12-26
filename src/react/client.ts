@@ -5,7 +5,7 @@
  * ist der Nachweis „das ist meine Anmerkung" und wird nur an den eigenen
  * Server geschickt, nie an andere Besucher ausgeliefert.
  */
-import type { Anmerkung, NeueAnmerkung, NeueBewertung, NeueIdee, NeueLage, PruefEintrag } from "../core/typen.ts";
+import type { Anmerkung, NeueAnmerkung, NeueBewertung, NeueIdee, NeueLage, PruefEintrag, UmschreibenAntwort, UmschreibenEingabe } from "../core/typen.ts";
 import { agenturZugang } from "./agentur.ts";
 
 const BASIS = "/api/feedback";
@@ -122,6 +122,9 @@ export const feedbackApi = {
     if (!antwort.ok || !Array.isArray(antwort.daten.fragen)) return [];
     return antwort.daten.fragen.filter((f): f is string => typeof f === "string" && f.trim().length > 0).slice(0, 2);
   },
+  /** 0.22.0: Die KI schreibt einen Text um. */
+  umschreiben: (eingabe: UmschreibenEingabe) =>
+    rufe<UmschreibenAntwort>("/umschreiben", { method: "POST", body: JSON.stringify(eingabe) }),
   /** 0.9.0. Ältere Server kennen den Pfad nicht: dann `[]` und das freie Namensfeld. */
   personen: async (): Promise<string[]> => {
     const antwort = await rufe<{ personen?: unknown }>("/personen");

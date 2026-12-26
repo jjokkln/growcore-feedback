@@ -84,8 +84,8 @@ export function useLeisteOffen(): [boolean, (offen: boolean) => void] {
  */
 let an: boolean | null = null;
 /** Welche Teile die Route anbietet (0.12.0). Ältere Routen melden nichts → beides aus. */
-export type Faehigkeiten = { assistent: boolean; ideen: boolean; bild: boolean; nachfrage: boolean; verschieben: boolean; pruefung: boolean; aenderungen: boolean };
-const KEINE: Faehigkeiten = { assistent: false, ideen: false, bild: false, nachfrage: false, verschieben: false, pruefung: false, aenderungen: false };
+export type Faehigkeiten = { assistent: boolean; ideen: boolean; bild: boolean; nachfrage: boolean; verschieben: boolean; pruefung: boolean; aenderungen: boolean; umschreiben: boolean };
+const KEINE: Faehigkeiten = { assistent: false, ideen: false, bild: false, nachfrage: false, verschieben: false, pruefung: false, aenderungen: false, umschreiben: false };
 let faehigkeiten: Faehigkeiten = KEINE;
 let laeuft = false;
 let zuletzt = 0;
@@ -109,6 +109,7 @@ async function anFragen(): Promise<void> {
           verschieben?: unknown;
           pruefung?: unknown;
           aenderungen?: unknown;
+          umschreiben?: unknown;
         })
       : {};
     neu = daten.an === true;
@@ -121,6 +122,7 @@ async function anFragen(): Promise<void> {
           verschieben: daten.verschieben === true,
           pruefung: daten.pruefung === true,
           aenderungen: daten.aenderungen === true,
+          umschreiben: daten.umschreiben === true,
         }
       : KEINE;
   } catch {
@@ -134,7 +136,8 @@ async function anFragen(): Promise<void> {
     teile.nachfrage !== faehigkeiten.nachfrage ||
     teile.verschieben !== faehigkeiten.verschieben ||
     teile.pruefung !== faehigkeiten.pruefung ||
-    teile.aenderungen !== faehigkeiten.aenderungen;
+    teile.aenderungen !== faehigkeiten.aenderungen ||
+    teile.umschreiben !== faehigkeiten.umschreiben;
   if (teileNeu) faehigkeiten = teile;
   if (neu !== an || teileNeu) {
     an = neu;

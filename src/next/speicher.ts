@@ -1,8 +1,8 @@
 import type { Stelle } from "../core/assistent.ts";
-import type { Anmerkung, Antwort, Autor, KiNachricht, NachfrageEingabe, NeueAnmerkung, NeueBewertung, NeueIdee, NeueLage, PruefEintrag } from "../core/typen.ts";
+import type { Anmerkung, Antwort, Autor, KiNachricht, NachfrageEingabe, NeueAnmerkung, NeueBewertung, NeueIdee, NeueLage, PruefEintrag, UmschreibenAntwort, UmschreibenEingabe } from "../core/typen.ts";
 import type { SammelstellenWissen } from "./anweisungen.ts";
-import { eingang, eingangPersonen, eingangStatus, eingangStrom } from "./eingang.ts";
-import { nachfrageAntwortSchema } from "../core/typen.ts";
+import { EingangFehler, eingang, eingangPersonen, eingangStatus, eingangStrom } from "./eingang.ts";
+import { nachfrageAntwortSchema, umschreibenAntwortSchema } from "../core/typen.ts";
 
 /** Eine Anmerkung samt Kennung des Autors, wie der Server sie kennt. Die Kennung geht nie zum Browser. */
 export type Zeile = Omit<Anmerkung, "eigen" | "replies"> & {
@@ -73,6 +73,8 @@ export interface FeedbackSpeicher {
    * der Text reicht. Ohne diese Funktion gibt es den Schritt nicht.
    */
   nachfrage?(eingabe: NachfrageEingabe): Promise<string[]>;
+  /** Optional (0.22.0): Die KI der Sammelstelle schreibt den Text einer Stelle um. Gespeichert wird nichts. */
+  umschreiben?(eingabe: UmschreibenEingabe): Promise<UmschreibenAntwort>;
   /**
    * 0.17.0: Der Speicher nimmt `umgebung` und `screenshot` einer neuen Anmerkung an.
    * Ohne dieses Kennzeichen entfernt die Route beides, bevor `anlegen` aufgerufen
@@ -124,6 +126,8 @@ export type SammelstellenStatus = {
   pruefung?: boolean;
   /** 0.21.0: Die Sammelstelle nimmt Änderungsvorschläge an (Feld `aenderung`). */
   aenderungen?: boolean;
+  /** 0.22.0: Die Sammelstelle schreibt Texte per KI um. */
+  umschreiben?: boolean;
 };
 
 /** Der Standard: alles über den Projektschlüssel an den Eingang im Projektraum. */
@@ -165,6 +169,11 @@ export const eingangsSpeicher: FeedbackSpeicher = {
     const antwort = await eingang<unknown>("/nachfrage", { method: "POST", body: eingabe });
     const geprueft = nachfrageAntwortSchema.safeParse(antwort);
     return geprueft.success ? geprueft.data.fragen : [];
+  },
+  umschreiben: async (eingabe) => {
+    const geprueft = umschreibenAntwortSchema.safeParse(await eingang<unknown>("/umschreiben", { method: "POST", body: eingabe }));
+    if (!geprueft.success) throw new EingangFehler(502, "Das hat nicht geklappt. Bitte noch einmal versuchen.");
+    return geprueft.data;
   },
   pruefung: async (agentur) =>
     (await eingang<{ eintraege: PruefEintrag[] }>("/pruefung", { method: "POST", body: { agentur } })).eintraege,

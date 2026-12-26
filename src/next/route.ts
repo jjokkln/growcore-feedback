@@ -4,6 +4,7 @@ import {
   autorSchema,
   bewertungSchema,
   nachfrageSchema,
+  umschreibenSchema,
   erledigtSchema,
   pruefenSchema,
   verschiebenSchema,
@@ -172,6 +173,10 @@ export function feedbackRoute(optionen: FeedbackRouteOptionen = {}) {
   // Änderungsvorschläge (0.21.0): ebenso nur nach ausdrücklicher Meldung. Eine ältere Sammelstelle
   // würde Alt und Neu still verwerfen.
   const aenderungenAn = async () => (await sammelstelle()).aenderungen === true;
+  // KI-Umschreiben (0.22.0): kennt nur den Text der Stelle, braucht also weder Wissenstext noch
+  // `KI_HILFE`; die Einwilligung holt das Fenster selbst ein. Diese App kann es mit `FEEDBACK_KI=0` abstellen.
+  const umschreibenAn = async () =>
+    Boolean(speicher.umschreiben) && process.env.FEEDBACK_KI !== "0" && (await sammelstelle()).umschreiben === true;
   const nachfrageAn = async () =>
     Boolean(speicher.nachfrage) && process.env.KI_HILFE === "1" && (await sammelstelle()).nachfrage === true;
 
@@ -202,6 +207,7 @@ export function feedbackRoute(optionen: FeedbackRouteOptionen = {}) {
         verschieben: await verschiebenAn(),
         pruefung: await pruefungAn(),
         aenderungen: await aenderungenAn(),
+        umschreiben: await umschreibenAn(),
       });
     }
     if (!(await zentralAn())) return fehler(404, "Das Feedback-Werkzeug ist ausgeschaltet.");
@@ -216,6 +222,7 @@ export function feedbackRoute(optionen: FeedbackRouteOptionen = {}) {
       if (bereich === "ideen" && methode === "POST" && !id) return await idee(request, autor);
       if (bereich === "ki-bewertung" && methode === "POST" && !id) return await bewertung(request, autor);
       if (bereich === "nachfrage" && methode === "POST" && !id) return await nachfrage(request, autor);
+      if (bereich === "umschreiben" && methode === "POST" && !id) return await umschreiben(request, autor);
       if (bereich === "pruefung" && methode === "POST" && !id) return await pruefung(request);
       return fehler(404, "Nicht gefunden.");
     } catch (e) {
@@ -352,6 +359,16 @@ export function feedbackRoute(optionen: FeedbackRouteOptionen = {}) {
     const agentur = agenturAus(request);
     if (!speicher.pruefung || !agentur || !(await pruefungAn())) return fehler(403, "Nur mit Lennys Zugang.");
     return json({ eintraege: await speicher.pruefung(agentur) });
+  }
+
+  async function umschreiben(request: Request, autor: Autor | null): Promise<Response> {
+    if (!speicher.umschreiben || !(await umschreibenAn())) return fehler(404, "Nicht gefunden.");
+    if (!bremse(`ki:${schluessel(request, autor)}`, 30, 3_600_000)) {
+      return fehler(429, "Das waren viele KI-Anfragen in kurzer Zeit. Bitte in einer Stunde wieder versuchen.");
+    }
+    const eingabe = umschreibenSchema.safeParse(await leseJson(request));
+    if (!eingabe.success) return fehler(400, "Dieser Text lässt sich nicht umschreiben.");
+    return json(await speicher.umschreiben(eingabe.data));
   }
 
   async function nachfrage(request: Request, autor: Autor | null): Promise<Response> {

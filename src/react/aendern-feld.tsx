@@ -5,7 +5,9 @@ import { useEffect, useRef, useState } from "react";
 import { OVERLAY_ATTR } from "../core/anker.ts";
 import { AENDERUNG_MAX, type AenderungArt } from "../core/aenderung.ts";
 import { bearbeitenStarten, leseText, type Bearbeitung, type Bereich, type Ziel } from "./aendern.ts";
-import { gespeicherterName } from "./client.ts";
+import { feedbackApi, gespeicherterName } from "./client.ts";
+import { UMSCHREIBEN_EINWILLIGUNG, UMSCHREIBEN_STAND } from "./einwilligung.ts";
+import { useLocalStorageState } from "./hooks.ts";
 import { EBENE, T, kleinStil, knopfStil } from "./stil.ts";
 
 /** Was gerade geändert wird: gesetzt beim Klick, bis gespeichert oder verworfen ist. */
@@ -17,6 +19,14 @@ export type AenderEntwurf = {
 };
 
 export type AenderErgebnis = { art: AenderungArt; el: HTMLElement; alt: string; neu: string | null; wasWeg: string; hinweis: string };
+
+/** Die häufigsten Wünsche als Knopf; alles andere schreibt man ins Feld. */
+const WUENSCHE = [
+  { label: "Kürzer", wunsch: "Kürzer und auf den Punkt, ohne Inhalt zu verlieren." },
+  { label: "Freundlicher", wunsch: "Freundlicher und persönlicher im Ton, gleich lang." },
+  { label: "Einfacher", wunsch: "In einfacheren Worten, für Laien verständlich." },
+  { label: "Fehler korrigieren", wunsch: "Nur Rechtschreibung, Zeichensetzung und Grammatik korrigieren, sonst nichts ändern." },
+];
 
 const ROT = "#c02c27";
 const GRUEN = "#2a7547";
@@ -30,6 +40,10 @@ export function AenderFeld(props: {
   mitNamen: boolean;
   personen: string[];
   hinweisZeile?: string;
+  /** 0.22.0: Die KI darf Texte umschreiben. */
+  mitKi: boolean;
+  /** Name der Stelle für die KI („Überblick → Überschrift“). */
+  stelle: string;
   laeuft: boolean;
   onAbbruch: () => void;
   onSpeichern: (e: AenderErgebnis, name: string) => void | Promise<void>;
@@ -47,11 +61,56 @@ export function AenderFeld(props: {
   const el = art === "text" && ziel.text ? ziel.text : bereich.el;
 
   const bearbeitungRef = useRef<Bearbeitung | null>(null);
+
+  // KI (0.22.0): schreibt in denselben Text auf der Seite; „Zurück“ holt die Fassung davor.
+  const [kiLaeuft, setKiLaeuft] = useState(false);
+  const [kiMeldung, setKiMeldung] = useState<string | null>(null);
+  const [davor, setDavor] = useState<string | null>(null);
+  const [zugestimmt, setZugestimmt] = useLocalStorageState<string | null>(UMSCHREIBEN_EINWILLIGUNG, null);
+  /** Der Wunsch, der auf die Zustimmung wartet: Danach läuft er ohne zweiten Klick. */
+  const [wartet, setWartet] = useState<string | null>(null);
+  const wuenschen = (wunsch: string) => (zugestimmt === UMSCHREIBEN_STAND ? void umschreiben(wunsch) : setWartet(wunsch));
+  const daRef = useRef(true);
+  useEffect(() => {
+    daRef.current = true;
+    return () => {
+      daRef.current = false;
+    };
+  }, []);
+  const umschreiben = async (wunsch: string) => {
+    const b = bearbeitungRef.current;
+    const text = b?.lesen() ?? "";
+    if (!b || kiLaeuft) return;
+    if (!text) return setFehler("Der Text ist leer, die KI braucht etwas zum Umschreiben.");
+    setFehler(null);
+    setKiMeldung(null);
+    setKiLaeuft(true);
+    const antwort = await feedbackApi.umschreiben({ text: text.slice(0, AENDERUNG_MAX), wunsch, stelle: props.stelle });
+    if (!daRef.current) return;
+    setKiLaeuft(false);
+    if (!antwort.ok) return setFehler(antwort.fehler);
+    // Inzwischen auf „Löschen“ gewechselt oder selbst weitergeschrieben: nichts überschreiben.
+    if (bearbeitungRef.current !== b || b.lesen() !== text) return;
+    const { hinweis: weggelassen } = antwort.daten;
+    if (antwort.daten.text === text) return setKiMeldung(weggelassen || "Die KI würde hier nichts ändern.");
+    b.setzen(antwort.daten.text);
+    setDavor(text);
+    const zahlen = antwort.daten.neue_zahlen;
+    setKiMeldung(
+      [
+        weggelassen,
+        zahlen.length ? `Bitte prüfen, neu im Text: ${zahlen.join(", ")}.` : null,
+        weggelassen || zahlen.length ? null : "Von der KI umgeschrieben. Bitte kurz lesen, dann speichern.",
+      ]
+        .filter(Boolean)
+        .join(" "),
+    );
+  };
   const fensterRef = useRef<HTMLElement>(null);
   const rahmenRef = useRef<HTMLDivElement>(null);
 
   const speichern = () => {
-    if (props.laeuft) return;
+    if (props.laeuft || kiLaeuft) return;
     if (mitAuswahl && !name.trim()) return setFehler("Bitte noch auswählen, wer du bist.");
     if (art === "weg") {
       void props.onSpeichern(
@@ -164,6 +223,9 @@ export function AenderFeld(props: {
       onClick={() => {
         setArt(wert);
         setFehler(null);
+        setDavor(null);
+        setKiMeldung(null);
+        setWartet(null);
       }}
       style={{
         ...knopfStil,
@@ -258,6 +320,75 @@ export function AenderFeld(props: {
           }}
           style={feldStil}
         />
+        {props.mitKi && art === "text" && (
+          <div role="group" aria-label="Von der KI umschreiben lassen" style={{ display: "grid", gap: 5 }}>
+            <span style={{ ...kleinStil, fontSize: 12 }}>KI schreibt für dich um:</span>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: 4 }}>
+              {hinweis.trim() && (
+                <button
+                  type="button"
+                  disabled={kiLaeuft}
+                  onClick={() => wuenschen(hinweis.trim())}
+                  style={{ ...knopfStil, padding: "6px 9px", fontSize: 12, borderColor: T.primaer, fontWeight: 600 }}
+                >
+                  Wie beschrieben
+                </button>
+              )}
+              {WUENSCHE.map((w) => (
+                <button
+                  key={w.label}
+                  type="button"
+                  disabled={kiLaeuft}
+                  onClick={() => wuenschen(w.wunsch)}
+                  style={{ ...knopfStil, padding: "6px 9px", fontSize: 12, opacity: kiLaeuft ? 0.6 : 1 }}
+                >
+                  {w.label}
+                </button>
+              ))}
+            </div>
+            {wartet !== null && (
+              <div role="group" aria-label="Zustimmung zur KI" style={{ border: `1px solid ${T.kante}`, borderRadius: 6, padding: 8, display: "grid", gap: 6 }}>
+                <p style={{ margin: 0, font: `400 12px/1.45 ${T.schrift}` }}>
+                  Dein Text und dein Wunsch gehen dafür an die KI Claude von Anthropic in den USA. Wir speichern davon nichts. Bitte keine Namen oder
+                  Patientendaten eintragen.
+                </p>
+                <div style={{ display: "flex", gap: 6 }}>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const wunsch = wartet;
+                      setZugestimmt(UMSCHREIBEN_STAND);
+                      setWartet(null);
+                      void umschreiben(wunsch);
+                    }}
+                    style={{ ...knopfStil, padding: "6px 9px", fontSize: 12 }}
+                  >
+                    Einverstanden
+                  </button>
+                  <button type="button" onClick={() => setWartet(null)} style={{ ...knopfStil, padding: "6px 9px", fontSize: 12 }}>
+                    Lieber nicht
+                  </button>
+                </div>
+              </div>
+            )}
+            <div role="status" style={{ display: "flex", gap: 8, alignItems: "baseline", font: `400 12px/1.4 ${T.schrift}` }}>
+              {kiLaeuft ? "Die KI schreibt …" : kiMeldung}
+              {davor !== null && !kiLaeuft && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    bearbeitungRef.current?.setzen(davor);
+                    setDavor(null);
+                    setKiMeldung(null);
+                  }}
+                  style={{ font: "inherit", color: T.text, background: "none", border: "none", padding: "4px 0", textDecoration: "underline", cursor: "pointer" }}
+                >
+                  Zurück
+                </button>
+              )}
+            </div>
+          </div>
+        )}
         {mitAuswahl && (
           <select
             className={props.personen.includes(name) ? "gcf-nur-breit" : undefined}
@@ -304,7 +435,7 @@ export function AenderFeld(props: {
           </button>
           <button
             type="button"
-            disabled={props.laeuft}
+            disabled={props.laeuft || kiLaeuft}
             onClick={speichern}
             style={{ ...knopfStil, background: T.primaer, color: T.primaerText, border: "none", fontWeight: 600 }}
           >

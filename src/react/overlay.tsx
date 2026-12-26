@@ -183,7 +183,7 @@ function Overlay({ projekt, einstellung }: { projekt: string; einstellung: Overl
   const [offen, setOffen] = useState<string | null>(null);
   const [listeAufRoh, setListeAuf] = useState(false);
   /** Das Feld „Idee“ (0.12.0) — nur, wenn die Route Ideen annimmt. */
-  const { ideen, bild, nachfrage, verschieben: kannVerschieben, pruefung, aenderungen } = useFaehigkeiten();
+  const { ideen, bild, nachfrage, verschieben: kannVerschieben, pruefung, aenderungen, umschreiben } = useFaehigkeiten();
   /** Die Rückfragen sind KI: Sie laufen nur mit der Einwilligung, die der Assistent einholt (0.17.0). */
   const kiErlaubt = useKiEinwilligung();
   const [ideeAufRoh, setIdeeAuf] = useState(false);
@@ -1327,6 +1327,8 @@ function Overlay({ projekt, einstellung }: { projekt: string; einstellung: Overl
           mitNamen={mitNamen}
           personen={personen ?? []}
           hinweisZeile={einstellung.hinweis}
+          mitKi={umschreiben}
+          stelle={aendern.ziel.text ? stellenLabel(aendern.ziel.text, sektionsWurzel(aendern.ziel.text)).slice(0, 120) : "Text"}
           laeuft={laeuft}
           onAbbruch={() => setAendern(null)}
           onSpeichern={aenderungSpeichern}

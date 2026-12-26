@@ -48,6 +48,7 @@ test("aenderungAlsText ist ohne die neuen Felder verständlich", () => {
 
 let gesendet: Record<string, unknown>[] = [];
 let kann = true;
+let kiAntwort: unknown = { text: "Kurz.", neue_zahlen: [], hinweis: "Weggelassen." };
 const echtesFetch = globalThis.fetch;
 beforeEach(() => {
   process.env.FEEDBACK = "1";
@@ -55,7 +56,8 @@ beforeEach(() => {
   gesendet = [];
   kann = true;
   globalThis.fetch = (async (url: string, init: RequestInit) => {
-    if (String(url).endsWith("/status")) return Response.json({ an: true, ...(kann ? { aenderungen: true } : {}) });
+    if (String(url).endsWith("/status")) return Response.json({ an: true, ...(kann ? { aenderungen: true, umschreiben: true } : {}) });
+    if (String(url).endsWith("/umschreiben")) return Response.json(kiAntwort);
     gesendet.push(JSON.parse(String(init.body)));
     return Response.json({ anmerkung: { id: "x", replies: [] } }, { status: 201 });
   }) as typeof fetch;
@@ -97,4 +99,31 @@ test("Ungültige Vorschläge werden abgewiesen", async () => {
     { art: "text", selektor: "p", alt: "a", neu: "b".repeat(2001) },
   ])
     assert.equal((await feedbackRoute().POST(post(a))).status, 400);
+});
+
+// Neu in 0.22.0: Die KI schreibt einen Text um.
+const ki = (body: unknown) =>
+  new Request("https://kunde.test/api/feedback/umschreiben", {
+    method: "POST",
+    headers: { "x-gcf-autor": "11111111-2222-3333-4444-555555555555", "x-forwarded-for": `10.4.0.${Math.floor(Math.random() * 250)}` },
+    body: JSON.stringify(body),
+  });
+
+test("Umschreiben reicht den neuen Text durch und prüft die Antwort", async () => {
+  const eingabe = { text: "Ein langer Text.", wunsch: "Kürzer", stelle: "Start" };
+  const gut = await feedbackRoute().POST(ki(eingabe));
+  assert.deepEqual(await gut.json(), { text: "Kurz.", neue_zahlen: [], hinweis: "Weggelassen." });
+  kiAntwort = { text: "" };
+  assert.equal((await feedbackRoute().POST(ki(eingabe))).status, 502);
+  kiAntwort = { text: "Kurz.", neue_zahlen: [] };
+  assert.equal((await feedbackRoute().POST(ki({ ...eingabe, wunsch: "" }))).status, 400);
+});
+
+test("Umschreiben ist aus, wenn die Sammelstelle oder die App es abstellt", async () => {
+  const eingabe = { text: "Text", wunsch: "Kürzer", stelle: "Start" };
+  process.env.FEEDBACK_KI = "0";
+  assert.equal((await feedbackRoute().POST(ki(eingabe))).status, 404);
+  delete process.env.FEEDBACK_KI;
+  kann = false;
+  assert.equal((await feedbackRoute().POST(ki(eingabe))).status, 404);
 });

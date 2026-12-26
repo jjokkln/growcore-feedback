@@ -19,3 +19,10 @@ export function useKiEinwilligung(): boolean {
   const [stand] = useLocalStorageState<string | null>(EINWILLIGUNG, null);
   return stand === EINWILLIGUNG_STAND;
 }
+
+/**
+ * Eigene Zustimmung fürs Umschreiben (0.22.0): Hier geht nur der Text einer Stelle mit dem Wunsch
+ * an die KI, nichts wird aufbewahrt. Die Zustimmung zum Assistenten sagt etwas anderes (90 Tage).
+ */
+export const UMSCHREIBEN_EINWILLIGUNG = "gcf-ki-umschreiben";
+export const UMSCHREIBEN_STAND = "anthropic-2026-12";
