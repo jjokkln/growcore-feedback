@@ -1,7 +1,7 @@
 "use client";
 
 import { OVERLAY_ATTR, sektionsWurzel, selektorPfad } from "../core/anker.ts";
-import { AENDERUNG_MAX, normText, verteile, type Aenderung } from "../core/aenderung.ts";
+import { AENDERUNG_MAX, neueStellen, normText, verteile, type Aenderung } from "../core/aenderung.ts";
 
 /**
  * Änderungsvorschläge auf der Seite (0.21.0): Text finden, bearbeiten, Vorschläge zeigen.
@@ -91,6 +91,60 @@ function setzeText(el: Element, neu: string): { zurueck: () => void; steht: () =
       }),
     steht: () => geaendert.every((g) => g.knoten.isConnected && g.knoten.data === g.neu),
   };
+}
+
+// ─── Neues hervorheben ─────────────────────────────────────────────────────
+
+/** Stelle im zusammengefassten Text eines Stücks → Stelle im Textknoten mit seinem echten Leerraum. */
+function rohStelle(roh: string, text: string, bis: number): number {
+  let r = 0;
+  for (let i = 0; i < bis; i += 1) {
+    if (text[i] === " ") while (r < roh.length && /\s/.test(roh[r])) r += 1;
+    else {
+      while (r < roh.length && /\s/.test(roh[r])) r += 1;
+      r += 1;
+    }
+  }
+  return Math.min(r, roh.length);
+}
+
+/**
+ * Markiert die neuen Wörter über die CSS Custom Highlight API: Sie färbt Bereiche, ohne ein
+ * Element einzufügen, das React fremd wäre. Kennt der Browser sie nicht oder wurde nur gekürzt,
+ * bekommt das ganze Element eine Unterlegung.
+ */
+function hervorheben(el: HTMLElement, alt: string, neu: string): () => void {
+  const stellen = neueStellen(alt, neu);
+  const kann = typeof Highlight !== "undefined" && typeof CSS !== "undefined" && "highlights" in CSS;
+  if (!kann || !stellen.length) {
+    el.setAttribute("data-gcf-geaendert", "");
+    return () => el.removeAttribute("data-gcf-geaendert");
+  }
+  let marker = CSS.highlights.get("gcf-neu");
+  if (!marker) {
+    marker = new Highlight();
+    CSS.highlights.set("gcf-neu", marker);
+  }
+  const bereiche: Range[] = [];
+  let pos = 0;
+  for (const s of stuecke(el, false)) {
+    const ende = pos + s.text.length;
+    if (s.knoten) {
+      for (const [von, bis] of stellen) {
+        const a = Math.max(von, pos);
+        const b = Math.min(bis, ende);
+        if (a >= b) continue;
+        const r = document.createRange();
+        // Führender Leerraum gehört nicht zur Markierung, deshalb der Anfang des nächsten Zeichens.
+        r.setStart(s.knoten, Math.max(0, rohStelle(s.knoten.data, s.text, a - pos + 1) - 1));
+        r.setEnd(s.knoten, rohStelle(s.knoten.data, s.text, b - pos));
+        bereiche.push(r);
+        marker.add(r);
+      }
+    }
+    pos = ende;
+  }
+  return () => bereiche.forEach((r) => marker.delete(r));
 }
 
 // ─── Was wurde angeklickt? ─────────────────────────────────────────────────
@@ -323,7 +377,17 @@ export class VorschlagsAnzeige {
       if (!el || el.hasAttribute("data-gcf-editor") || el.querySelector("[data-gcf-editor]")) continue;
       if ([...this.aktiv.values()].some((a) => a.el === el)) continue;
       if (v.art === "text") {
-        this.aktiv.set(v.id, { v, el, ...setzeText(el, v.neu ?? "") });
+        const gesetzt = setzeText(el, v.neu ?? "");
+        const farbeWeg = hervorheben(el, v.alt, v.neu ?? "");
+        this.aktiv.set(v.id, {
+          v,
+          el,
+          steht: gesetzt.steht,
+          zurueck: () => {
+            farbeWeg();
+            gesetzt.zurueck();
+          },
+        });
       } else {
         el.setAttribute("data-gcf-weg", "");
         this.aktiv.set(v.id, {

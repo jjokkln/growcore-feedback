@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, test } from "node:test";
 
-import { aenderungAlsText, normText, verteile } from "../src/core/aenderung.ts";
+import { aenderungAlsText, neueStellen, normText, verteile } from "../src/core/aenderung.ts";
 import { feedbackRoute } from "../src/next/route.ts";
 
 // Neu in 0.21.0: Änderungsvorschläge (Text umschreiben, Bereich löschen).
@@ -27,6 +27,14 @@ test("verteile: zusammengesetzt ergibt sich immer der neue Text", () => {
   const stuecke = ["Unsere ", "Praxis", " in Düsseldorf ", "hilft", " Ihnen."];
   for (const neu of ["Praxis", "Ganz anders", "Unsere Praxis in Köln hilft Ihnen.", "Unsere Praxis in Düsseldorf hilft Ihnen. Sofort!", "aa", "Ihnen."])
     assert.equal(zusammen(verteile(stuecke, neu)), neu);
+});
+
+test("neueStellen: nur die neuen Wörter", () => {
+  const worte = (alt: string, neu: string) => neueStellen(alt, neu).map(([a, b]) => neu.slice(a, b));
+  assert.deepEqual(worte("Messbar alle vier Monate", "Messbar alle drei Monate"), ["drei"]);
+  assert.deepEqual(worte("Eins zwei drei vier", "Eins neu drei ganz anders"), ["neu", "ganz anders"]);
+  assert.deepEqual(worte("Knieschmerzen", "Knieschmerzen und Fehlstatik"), ["und Fehlstatik"]);
+  assert.deepEqual(worte("Eins zwei drei", "Eins drei"), []);
 });
 
 test("normText: Umbrüche und geschützte Leerzeichen", () => {

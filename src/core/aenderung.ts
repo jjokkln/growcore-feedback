@@ -77,6 +77,34 @@ export function verteile(stuecke: (string | null)[], neu: string): (string | nul
   });
 }
 
+/**
+ * Welche Stellen des neuen Textes neu sind, als [von, bis) in Zeichen, wortweise verglichen.
+ * Benachbarte neue Wörter werden eine Stelle. Leer, wenn nur gekürzt wurde.
+ */
+export function neueStellen(alt: string, neu: string): [number, number][] {
+  const a = alt.split(" ");
+  const b = neu.split(" ");
+  // Längste gemeinsame Wortfolge; bei höchstens 2000 Zeichen je Seite bleibt die Tabelle klein.
+  const l = Array.from({ length: a.length + 1 }, () => new Uint16Array(b.length + 1));
+  for (let i = a.length - 1; i >= 0; i -= 1)
+    for (let j = b.length - 1; j >= 0; j -= 1)
+      l[i][j] = a[i] === b[j] ? l[i + 1][j + 1] + 1 : Math.max(l[i + 1][j], l[i][j + 1]);
+  const stellen: [number, number][] = [];
+  let i = 0;
+  let pos = 0;
+  let vorigesNeu = false;
+  b.forEach((wort, j) => {
+    while (i < a.length && a[i] !== wort && l[i + 1][j] >= l[i][j + 1]) i += 1;
+    const gleich = i < a.length && a[i] === wort;
+    if (gleich) i += 1;
+    else if (vorigesNeu) stellen[stellen.length - 1][1] = pos + wort.length;
+    else stellen.push([pos, pos + wort.length]);
+    vorigesNeu = !gleich;
+    pos += wort.length + 1;
+  });
+  return stellen;
+}
+
 /** Was in Listen, Mails und Export steht, auch dort, wo niemand Änderungsvorschläge kennt. */
 export function aenderungAlsText(a: Aenderung, wasWeg: string, hinweis = ""): string {
   const kern =

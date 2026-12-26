@@ -986,3 +986,12 @@ tr[data-gcf-weg] {
   opacity: 0.15 !important;
   outline: 2px dashed #c02c27 !important;
 }
+/* Vorgeschlagener neuer Text. Hintergrund und Schrift fest als Paar, damit es auf hellen wie dunklen Seiten lesbar ist. */
+::highlight(gcf-neu) {
+  background-color: #c9efd5;
+  color: #123d20;
+}
+[data-gcf-geaendert] {
+  background-color: #c9efd5 !important;
+  color: #123d20 !important;
+}
