@@ -89,7 +89,6 @@ export function AenderFeld(props: {
       bearbeitungRef.current = null;
     };
     // Ein neuer Klick hängt eine neue Komponente ein (key), der Entwurf bleibt also gleich.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [art, ziel.text]);
 
   // Handy: Der Balken unten macht Platz (feedback.css), und die Stelle rückt nach oben, damit
