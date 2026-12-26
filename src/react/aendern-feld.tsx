@@ -28,6 +28,9 @@ const WUENSCHE = [
   { label: "Fehler korrigieren", wunsch: "Nur Rechtschreibung, Zeichensetzung und Grammatik korrigieren, sonst nichts ändern." },
 ];
 
+/** So viel Höhe braucht das Fenster samt offener Zustimmung und Abstand. */
+const PLATZ = 520;
+
 const ROT = "#c02c27";
 const GRUEN = "#2a7547";
 
@@ -158,9 +161,12 @@ export function AenderFeld(props: {
   useEffect(() => {
     const html = document.documentElement;
     html.dataset.gcfAendert = "";
+    const box = el.getBoundingClientRect();
     if (window.innerWidth < 768) {
-      const box = el.getBoundingClientRect();
       window.scrollBy({ top: box.top - 90, behavior: "instant" as ScrollBehavior });
+    } else if (box.bottom + PLATZ > window.innerHeight && box.top < PLATZ) {
+      // Weder darunter noch darüber ist Platz: Die Stelle rückt nach oben, das Fenster passt darunter.
+      window.scrollBy({ top: box.top - 110, behavior: "instant" as ScrollBehavior });
     }
     return () => {
       delete html.dataset.gcfAendert;
@@ -194,8 +200,11 @@ export function AenderFeld(props: {
         const unten = box.bottom + 14;
         const oben = box.top - m.height - 14;
         // Darunter, sonst darüber; ist beides kein Platz (großer Abschnitt), unten ins Bild.
+        const passt = unten + m.height <= window.innerHeight - 8 || oben >= 8;
         const y = unten + m.height <= window.innerHeight - 8 ? unten : oben >= 8 ? oben : window.innerHeight - m.height - 84;
-        f.style.transform = `translate3d(${Math.round(x)}px, ${Math.round(Math.max(8, y))}px, 0)`;
+        // Passt es nirgends (großer Abschnitt), dann an den rechten Rand statt auf den Zeilenanfang.
+        const links = passt ? x : window.innerWidth - m.width - 8;
+        f.style.transform = `translate3d(${Math.round(links)}px, ${Math.round(Math.max(8, y))}px, 0)`;
         f.style.visibility = "visible";
       }
       id = requestAnimationFrame(setzen);
