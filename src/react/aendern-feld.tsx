@@ -92,6 +92,20 @@ export function AenderFeld(props: {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [art, ziel.text]);
 
+  // Handy: Der Balken unten macht Platz (feedback.css), und die Stelle rückt nach oben, damit
+  // Text, Tastatur und Fenster zusammen ins Bild passen.
+  useEffect(() => {
+    const html = document.documentElement;
+    html.dataset.gcfAendert = "";
+    if (window.innerWidth < 768) {
+      const box = el.getBoundingClientRect();
+      window.scrollBy({ top: box.top - 90, behavior: "instant" as ScrollBehavior });
+    }
+    return () => {
+      delete html.dataset.gcfAendert;
+    };
+  }, [el]);
+
   // Fenster und Rahmen folgen der Stelle beim Scrollen und wenn der Text länger wird.
   useEffect(() => {
     let id = 0;
@@ -106,6 +120,15 @@ export function AenderFeld(props: {
       }
       if (f) {
         const m = f.getBoundingClientRect();
+        if (window.innerWidth < 768) {
+          // Am unteren Rand des sichtbaren Bereichs, also über der Bildschirmtastatur.
+          const sicht = window.visualViewport;
+          const rand = sicht ? sicht.offsetTop + sicht.height : window.innerHeight;
+          f.style.transform = `translate3d(8px, ${Math.round(Math.max(8, rand - m.height - 8))}px, 0)`;
+          f.style.visibility = "visible";
+          id = requestAnimationFrame(setzen);
+          return;
+        }
         const x = Math.min(Math.max(box.left, 8), Math.max(8, window.innerWidth - m.width - 8));
         const unten = box.bottom + 14;
         const oben = box.top - m.height - 14;
@@ -174,13 +197,13 @@ export function AenderFeld(props: {
         ref={fensterRef}
         {...{ [OVERLAY_ATTR]: "" }}
         role="dialog"
+        className="gcf-aendern"
         aria-label={art === "text" ? "Text ändern" : "Bereich löschen"}
         style={{
           position: "fixed",
           left: 0,
           top: 0,
           visibility: "hidden",
-          width: "min(300px, calc(100vw - 16px))",
           boxSizing: "border-box",
           maxHeight: "calc(100vh - 16px)",
           overflowY: "auto",
@@ -203,7 +226,7 @@ export function AenderFeld(props: {
           </div>
         )}
         {art === "text" ? (
-          <p style={{ ...kleinStil, fontSize: 12 }}>Schreib den Text direkt auf der Seite um. Enter speichert.</p>
+          <p className="gcf-nur-breit" style={{ ...kleinStil, fontSize: 12 }}>Schreib den Text direkt auf der Seite um. Enter speichert.</p>
         ) : ziel.bereiche.length > 1 ? (
           <fieldset style={{ border: "none", margin: 0, padding: 0, display: "grid", gap: 2 }}>
             <legend style={{ ...kleinStil, padding: 0, marginBottom: 4 }}>Was soll weg?</legend>
@@ -218,6 +241,7 @@ export function AenderFeld(props: {
           <p style={{ font: `400 13px/1.4 ${T.schrift}`, margin: 0 }}>{bereich.label} löschen?</p>
         )}
         <input
+          className={art === "text" ? "gcf-nur-breit" : undefined}
           aria-label="Hinweis an Lenny (optional)"
           placeholder="Hinweis an Lenny (optional)"
           value={hinweis}
@@ -232,6 +256,7 @@ export function AenderFeld(props: {
         />
         {mitAuswahl && (
           <select
+            className={props.personen.includes(name) ? "gcf-nur-breit" : undefined}
             aria-label="Wer sind Sie?"
             value={andere ? "\u0000" : props.personen.includes(name) ? name : ""}
             onChange={(e) => {

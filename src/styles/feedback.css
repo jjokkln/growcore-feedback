@@ -995,3 +995,18 @@ tr[data-gcf-weg] {
   background-color: #c9efd5 !important;
   color: #123d20 !important;
 }
+.gcf-aendern {
+  width: 300px;
+}
+@media (max-width: 767px) {
+  .gcf-aendern {
+    width: calc(100vw - 16px);
+  }
+  /* Nur das Nötigste, damit der Text sichtbar bleibt. Der gemerkte Name gilt weiter. */
+  .gcf-aendern .gcf-nur-breit {
+    display: none;
+  }
+  html[data-gcf-aendert] .gcf-leiste {
+    display: none;
+  }
+}
