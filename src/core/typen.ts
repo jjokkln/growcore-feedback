@@ -11,6 +11,7 @@ import { z } from "zod";
 // Konstanten und Grundtypen ohne zod (0.8.0): Der Browser braucht nur sie, und zod wöge in der
 // eigenständigen Fassung 450 KB. Hier weiter re-exportiert, damit alle Importe gleich bleiben.
 export * from "./konstanten.ts";
+import { AENDERUNG_MAX, type Aenderung } from "./aenderung.ts";
 import { BILD_MAX_ZEICHEN, KUNDEN_FARBEN, type Art, type Farbe, type Punkt } from "./konstanten.ts";
 
 export type Antwort = {
@@ -44,6 +45,10 @@ export type Anmerkung = {
   author_label: string | null;
   /** 0.17.0: Zu dieser Anmerkung liegt ein Bild der Stelle beim Eingang. Das Bild selbst sieht nur GrowCore. */
   hat_bild?: boolean;
+  /** 0.21.0: ein Änderungsvorschlag mit Alt und Neu, sonst `null` oder nicht da. */
+  aenderung?: Aenderung | null;
+  /** 0.21.0: Lenny übernimmt den Vorschlag nicht. */
+  abgelehnt?: boolean;
   eigen: boolean;
   done: boolean;
   created_at: string;
@@ -86,6 +91,18 @@ export const bildSchema = z
   .max(BILD_MAX_ZEICHEN)
   .regex(/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/, "Das Bild muss ein JPEG sein.");
 
+/** Änderungsvorschlag (0.21.0), gespiegelt im Projektraum (`schema.ts`). */
+export const aenderungSchema = z
+  .object({
+    art: z.enum(["text", "weg"]),
+    selektor: z.string().min(1).max(500),
+    alt: z.string().max(AENDERUNG_MAX),
+    neu: z.string().trim().min(1).max(AENDERUNG_MAX).nullish(),
+  })
+  .refine((a) => a.art === "weg" || (Boolean(a.alt) && Boolean(a.neu) && a.neu !== a.alt), {
+    message: "Ein Textvorschlag braucht einen alten und einen anderen neuen Text.",
+  });
+
 /**
  * Was der Besucher anlegt. Art und Herkunft sind nicht wählbar.
  *
@@ -112,6 +129,8 @@ export const neueAnmerkungSchema = z
     screenshot: bildSchema.optional(),
     /** 0.20.0: Text der Stelle beim Anlegen (das „Vorher“ im Prüfmodus). */
     vorher_text: z.string().max(2000).optional(),
+    /** 0.21.0: Alt und Neu, wenn der Besucher die Stelle direkt geändert hat. */
+    aenderung: aenderungSchema.optional(),
   })
   .refine((w) => w.shape !== "pin" || Boolean(w.body), {
     message: "Ein Kommentar ohne Text wäre ein Punkt ohne Aussage.",

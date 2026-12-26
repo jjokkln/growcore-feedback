@@ -936,3 +936,46 @@
     display: none;
   }
 }
+
+/* ── Änderungsvorschläge (0.21.0) ────────────────────────────────────────── */
+/* Der Text, der gerade auf der Seite umgeschrieben wird. Knöpfe verbieten das Markieren. */
+[data-gcf-editor] {
+  outline: none !important;
+  cursor: text !important;
+  user-select: text !important;
+  -webkit-user-select: text !important;
+  min-width: 1ch;
+}
+/* „Löschen“ vorgeschlagen: Der Inhalt ist weg, ein schmaler Streifen zeigt, wo er war. */
+[data-gcf-weg]:not(img, video, tr) {
+  box-sizing: border-box !important;
+  height: auto !important;
+  min-height: 0 !important;
+  min-width: min(100%, 136px) !important;
+  flex-shrink: 0 !important;
+  padding: 3px 8px !important;
+  overflow: hidden !important;
+  font-size: 0 !important;
+  background: repeating-linear-gradient(135deg, #fdecea 0 8px, #fff 8px 16px) !important;
+  border: 1px dashed #c02c27 !important;
+}
+[data-gcf-weg]:not(img, video, tr) > * {
+  display: none !important;
+}
+[data-gcf-weg]:not(img, video, tr)::before {
+  content: "Vorschlag: löschen" !important;
+  display: block !important;
+  position: static !important;
+  font: 600 12px/1.4 var(--gcf-schrift) !important;
+  color: #8f1d19 !important;
+  letter-spacing: normal !important;
+  text-transform: none !important;
+  text-align: center !important;
+  white-space: nowrap !important;
+}
+img[data-gcf-weg],
+video[data-gcf-weg],
+tr[data-gcf-weg] {
+  opacity: 0.15 !important;
+  outline: 2px dashed #c02c27 !important;
+}

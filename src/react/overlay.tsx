@@ -35,6 +35,10 @@ import { ermittleUmgebung } from "./umgebung.ts";
 import { NEU_LADEN, offeneMelden, useEinstieg, useFaehigkeiten, useLeisteOffen, useWerkzeugAn } from "./einstieg.ts";
 import { useLocalStorageState, useMounted } from "./hooks.ts";
 import { Griff, Haken, Runter, Stift } from "./icons.tsx";
+import { AenderFeld, type AenderEntwurf, type AenderErgebnis } from "./aendern-feld.tsx";
+import { VorschlagsAnzeige, zielBei, zielSelektor, type Vorschlag } from "./aendern.ts";
+import { aenderungAlsText } from "../core/aenderung.ts";
+import { EBENE, T, kleinStil, knopfStil } from "./stil.ts";
 import {
   begrenzen,
   pfeilVersatz,
@@ -70,7 +74,7 @@ import {
  * Position schreibt eine rAF-Schleife direkt ins `style`-Attribut.
  */
 
-type Modus = "ansehen" | "kommentar" | "zeichnen";
+type Modus = "ansehen" | "aendern" | "kommentar" | "zeichnen";
 
 /** Was Lenny auf der Website setzt (0.15.0). Die Farbe ist immer seine. */
 type LennyArt = "question" | "hint" | "changed";
@@ -114,26 +118,6 @@ type Entwurf = {
   form?: Form;
   geglaettet?: { points: Punkt[]; fallback: Punkt[] };
   freihand?: { points: Punkt[]; fallback: Punkt[] };
-};
-
-/**
- * Über allem, aber unterhalb des Maximums — damit ein Dialog notfalls drüber kann.
- * Seit 0.16.3 auch über dem Barrierefreiheits-Knopf unserer Seiten
- * (`.gc-a11y-trigger`, 2147483000): Am Handy lag er unten links über „Idee“.
- */
-const EBENE = 2147483100;
-
-const T = {
-  flaeche: "var(--gcf-flaeche)",
-  text: "var(--gcf-text)",
-  leise: "var(--gcf-leise)",
-  kante: "var(--gcf-kante)",
-  leiste: "var(--gcf-leiste)",
-  primaer: "var(--gcf-primaer)",
-  primaerText: "var(--gcf-primaer-text)",
-  gefahr: "var(--gcf-gefahr)",
-  grund: "var(--gcf-grund)",
-  schrift: "var(--gcf-schrift)",
 };
 
 /** Seitenpfad ohne abschließenden Schrägstrich — `/partner/` und `/partner` sind eine Seite. */
@@ -199,16 +183,21 @@ function Overlay({ projekt, einstellung }: { projekt: string; einstellung: Overl
   const [offen, setOffen] = useState<string | null>(null);
   const [listeAufRoh, setListeAuf] = useState(false);
   /** Das Feld „Idee“ (0.12.0) — nur, wenn die Route Ideen annimmt. */
-  const { ideen, bild, nachfrage, verschieben: kannVerschieben, pruefung } = useFaehigkeiten();
+  const { ideen, bild, nachfrage, verschieben: kannVerschieben, pruefung, aenderungen } = useFaehigkeiten();
   /** Die Rückfragen sind KI: Sie laufen nur mit der Einwilligung, die der Assistent einholt (0.17.0). */
   const kiErlaubt = useKiEinwilligung();
   const [ideeAufRoh, setIdeeAuf] = useState(false);
+  // Änderungsvorschläge (0.21.0): nicht, wo Daten anderer Menschen stehen, und nicht als Lenny.
+  const kannAendern = aenderungen && !einstellung.datensparsam && !istVerwaltung(pfad) && !lenny;
+  const [aenderRoh, setAendern] = useState<AenderEntwurf | null>(null);
+  const [zeigeVorschlaege, setZeigeVorschlaege] = useState(true);
 
   // Ist die Leiste zu (über das `?` in der Navigation), gilt „Ansehen" — ohne
   // Liste, ohne halbfertigen Entwurf. Abgeleitet statt zurückgesetzt: Der
   // Knopf sitzt außerhalb dieses Baums und kennt diesen State nicht.
   const [leisteOffen, setLeisteOffen] = useLeisteOffen();
-  const modus: Modus = leisteOffen ? modusRoh : "ansehen";
+  const modus: Modus = !leisteOffen || (modusRoh === "aendern" && !kannAendern) ? "ansehen" : modusRoh;
+  const aendern = modus === "aendern" ? aenderRoh : null;
   const entwurf = leisteOffen ? entwurfRoh : null;
   const listeAuf = leisteOffen && listeAufRoh;
   const ideeAuf = leisteOffen && ideen && ideeAufRoh;
@@ -221,10 +210,17 @@ function Overlay({ projekt, einstellung }: { projekt: string; einstellung: Overl
     if (!leisteOffen) {
       setModus("ansehen");
       setEntwurf(null);
+      setAendern(null);
       setListeAuf(false);
       setIdeeAuf(false);
       setOffen(null);
     }
+  }
+  // Ein Seitenwechsel beendet die Bearbeitung: Das Element gibt es dort nicht mehr.
+  const [warPfad, setWarPfad] = useState(pfad);
+  if (warPfad !== pfad) {
+    setWarPfad(pfad);
+    setAendern(null);
   }
   const [meldung, setMeldung] = useState<string | null>(null);
   const [laeuft, setLaeuft] = useState(false);
@@ -341,6 +337,50 @@ function Overlay({ projekt, einstellung }: { projekt: string; einstellung: Overl
       document.removeEventListener("visibilitychange", beiSicht);
     };
   }, [pfad]);
+
+  // ── Änderungsvorschläge auf der Seite zeigen (0.21.0) ────────────────────
+  // Nur bei offener Leiste: Wer die Seite normal ansieht, sieht das Original. Jede Sekunde
+  // abgeglichen, weil die Seite nachladen oder neu rendern kann; steht alles, kostet es nichts.
+  const vorschlaege: Vorschlag[] = einstellung.datensparsam
+    ? []
+    : notizen
+        .filter((n) => n.aenderung && !n.done)
+        // Neueste zuerst: Bei zwei Vorschlägen für dieselbe Stelle gilt der jüngere.
+        .sort((a, b) => b.created_at.localeCompare(a.created_at))
+        .map((n) => ({ ...n.aenderung!, id: n.id }));
+  const vorschlaegeRef = useRef<Vorschlag[]>([]);
+  const [anzeige] = useState(() => new VorschlagsAnzeige());
+  const vorschlaegeAn = leisteOffen && zeigeVorschlaege;
+  useEffect(() => {
+    vorschlaegeRef.current = vorschlaege;
+    if (vorschlaegeAn) anzeige.abgleichen(vorschlaege);
+  });
+  useEffect(() => {
+    if (!vorschlaegeAn) return;
+    const id = window.setInterval(() => anzeige.abgleichen(vorschlaegeRef.current), 1000);
+    return () => {
+      window.clearInterval(id);
+      anzeige.leeren();
+    };
+  }, [vorschlaegeAn, pfad, anzeige]);
+
+  /** Rahmen um das, was ein Klick im Modus „Ändern“ treffen würde. */
+  const schwebeRef = useRef<HTMLDivElement | null>(null);
+  const beiSchweben = (x: number, y: number) => {
+    const rahmen = schwebeRef.current;
+    if (!rahmen) return;
+    const ziel = zielBei(x, y);
+    const el = ziel?.text ?? ziel?.bereiche[0]?.el;
+    if (!el) {
+      rahmen.style.opacity = "0";
+      return;
+    }
+    const box = el.getBoundingClientRect();
+    rahmen.style.opacity = "1";
+    rahmen.style.transform = `translate3d(${Math.round(box.left - 4)}px, ${Math.round(box.top - 4)}px, 0)`;
+    rahmen.style.width = `${Math.round(box.width + 8)}px`;
+    rahmen.style.height = `${Math.round(box.height + 8)}px`;
+  };
 
   // ── Positionierung ───────────────────────────────────────────────────────
   useEffect(() => {
@@ -531,14 +571,15 @@ function Overlay({ projekt, einstellung }: { projekt: string; einstellung: Overl
   useEffect(() => {
     const beiTaste = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
-      if (entwurf) setEntwurf(null);
+      if (aendern) setAendern(null);
+      else if (entwurf) setEntwurf(null);
       else if (offen) setOffen(null);
       else if (listeAuf) setListeAuf(false);
       else if (modus !== "ansehen") setModus("ansehen");
     };
     window.addEventListener("keydown", beiTaste);
     return () => window.removeEventListener("keydown", beiTaste);
-  }, [entwurf, offen, listeAuf, modus]);
+  }, [aendern, entwurf, offen, listeAuf, modus]);
 
   // ── Klick daneben schließt das Fenster einer Anmerkung (0.13.0) ──────────
   // Wie jedes kleine Popup: Wer woandershin klickt, will es los sein (Lenny,
@@ -597,12 +638,12 @@ function Overlay({ projekt, einstellung }: { projekt: string; einstellung: Overl
     // es annimmt, die App nicht datensparsam ist und es keine Anmerkung von Lenny ist (0.17.0).
     let ergaenzt: NeueAnmerkung = { ...eingabe, umgebung: ermittleUmgebung() };
     // 0.20.0: das „Vorher“ für den Prüfmodus, der Text der Stelle in diesem Moment.
-    if (pruefung) {
+    if (pruefung && !eingabe.aenderung) {
       const vorher = textDerStelle(eingabe, Boolean(einstellung.datensparsam));
       if (vorher) ergaenzt = { ...ergaenzt, vorher_text: vorher };
     }
     // Auf Verwaltungsseiten nie ein Bild (0.20.0): Dort stehen Daten anderer Menschen.
-    if (bild && !einstellung.datensparsam && !lenny && !istVerwaltung() && eingabe.anchor_selector !== "body") {
+    if (bild && !eingabe.aenderung && !einstellung.datensparsam && !lenny && !istVerwaltung() && eingabe.anchor_selector !== "body") {
       const anker = findeAnker(eingabe.anchor_selector);
       const screenshot = anker ? await stelleAlsBild(anker) : null;
       if (screenshot) ergaenzt = { ...ergaenzt, screenshot };
@@ -631,6 +672,26 @@ function Overlay({ projekt, einstellung }: { projekt: string; einstellung: Overl
     document.elementsFromPoint(x, y).some((el) => el.closest(".gcf-frage"));
 
   const beiKlick = (e: React.MouseEvent) => {
+    if (modus === "aendern") {
+      if (aendern) return;
+      if (trifftKnopf(e.clientX, e.clientY)) {
+        setLeisteOffen(false);
+        return;
+      }
+      const ziel = zielBei(e.clientX, e.clientY);
+      if (!ziel) {
+        setMeldung("Hier lässt sich nichts direkt ändern. Mit „Kommentieren“ kannst du es beschreiben.");
+        return;
+      }
+      setOffen(null);
+      const da = ziel.text ? anzeige.an(ziel.text) : null;
+      setAendern({
+        ziel,
+        punkt: { x: e.clientX, y: e.clientY },
+        start: da?.art === "text" ? (da.neu ?? undefined) : undefined,
+      });
+      return;
+    }
     if (modus !== "kommentar") return;
     // Ein Punkt wurde gerade gezogen und daneben losgelassen: kein neuer Kommentar.
     if (geradeGezogenRef.current) {
@@ -705,6 +766,52 @@ function Overlay({ projekt, einstellung }: { projekt: string; einstellung: Overl
       fallback: [entwurf.notnagel ?? zuDokumentAnteil(entwurf.x, entwurf.y)],
     });
     if (ok) fertig();
+  };
+
+  /**
+   * Einen Änderungsvorschlag speichern (0.21.0). Er ist eine gewöhnliche Punktmarke an der
+   * oberen rechten Ecke der Stelle, deren Text Lenny auch ohne die neuen Felder versteht.
+   * Danach bleibt „Ändern“ an: Wer Texte durchgeht, hat selten nur einen.
+   */
+  const aenderungSpeichern = async (e: AenderErgebnis, name: string) => {
+    if (e.art === "text" && e.neu === e.alt) {
+      setAendern(null);
+      setMeldung("Der Text ist unverändert, nichts gespeichert.");
+      return;
+    }
+    if (mitNamen) nameMerken(name);
+    const anker = sektionsWurzel(e.el);
+    const anchor_selector = selektorPfad(anker) || "body";
+    const box = e.el.getBoundingClientRect();
+    const rahmen = ankerRahmen(anchor_selector);
+    const global = istSeitenweit(anker);
+    const selektor = zielSelektor(e.el);
+    const path = global ? ALLE_SEITEN : pfad;
+    const aenderung = { art: e.art, selektor, alt: e.alt, neu: e.neu };
+    const ersetzt = alle.filter(
+      (n) => n.eigen && !n.done && n.path === path && n.aenderung?.selektor === selektor && n.aenderung.alt === e.alt,
+    );
+    const ok = await speichere({
+      path,
+      shape: "pin",
+      body: aenderungAlsText(aenderung, e.wasWeg, e.hinweis),
+      anchor_selector,
+      anchor_label: stellenLabel(e.el, anker),
+      points: [rahmen ? zuAnkerAnteil(box.right, box.top, rahmen) : { x: 0, y: 0 }],
+      fallback: [zuDokumentAnteil(box.right, box.top)],
+      color: farbe,
+      viewport_width: window.innerWidth,
+      vorher_text: e.alt || undefined,
+      aenderung,
+    });
+    // Bei einem Fehler bleibt das Feld offen, damit nichts Geschriebenes verloren geht.
+    if (!ok) return;
+    setAendern(null);
+    setZeigeVorschlaege(true);
+    setMeldung("Vorschlag gespeichert. Live geht er erst, wenn Lenny zustimmt.");
+    // Der eigene ältere Vorschlag für dieselbe Stelle ist damit überholt.
+    for (const n of ersetzt) await feedbackApi.loeschen(n.id);
+    if (ersetzt.length) await neuLaden();
   };
 
   // ── Freihand ─────────────────────────────────────────────────────────────
@@ -957,7 +1064,10 @@ function Overlay({ projekt, einstellung }: { projekt: string; einstellung: Overl
         {...{ [OVERLAY_ATTR]: "" }}
         onClick={beiKlick}
         onPointerDown={beiZeigerAb}
-        onPointerMove={beiZeigerZug}
+        onPointerMove={(e) => {
+          if (modus === "aendern" && !aendern) beiSchweben(e.clientX, e.clientY);
+          else beiZeigerZug(e);
+        }}
         onPointerUp={beiZeigerAuf}
         onPointerCancel={beiZeigerAuf}
         style={{
@@ -966,11 +1076,11 @@ function Overlay({ projekt, einstellung }: { projekt: string; einstellung: Overl
           zIndex: EBENE,
           // Im Ansehen-Modus ist die Seite ganz normal bedienbar; die Marken
           // schalten `pointerEvents` einzeln an.
-          pointerEvents: modus === "ansehen" ? "none" : "auto",
+          pointerEvents: modus === "ansehen" || aendern ? "none" : "auto",
           // Zeichnen braucht die Geste; ohne `pan-y` ließe sich auf dem Handy
           // im Kommentarmodus nicht mehr scrollen.
           touchAction: modus === "zeichnen" ? "none" : "pan-y",
-          cursor: modus === "ansehen" ? "auto" : "crosshair",
+          cursor: modus === "ansehen" ? "auto" : modus === "aendern" ? "text" : "crosshair",
           background: modus === "ansehen" ? "transparent" : "rgba(18,18,18,0.03)",
         }}
       >
@@ -1193,6 +1303,38 @@ function Overlay({ projekt, einstellung }: { projekt: string; einstellung: Overl
         ))}
       </aside>
 
+      {modus === "aendern" && !aendern && (
+        <div
+          ref={schwebeRef}
+          aria-hidden
+          {...{ [OVERLAY_ATTR]: "" }}
+          style={{
+            position: "fixed",
+            left: 0,
+            top: 0,
+            opacity: 0,
+            zIndex: EBENE,
+            pointerEvents: "none",
+            boxSizing: "border-box",
+            border: `2px dashed ${FARBWERT.gruen}`,
+            borderRadius: 6,
+          }}
+        />
+      )}
+
+      {aendern && (
+        <AenderFeld
+          key={`${aendern.punkt.x}:${aendern.punkt.y}`}
+          entwurf={aendern}
+          mitNamen={mitNamen}
+          personen={personen ?? []}
+          hinweisZeile={einstellung.hinweis}
+          laeuft={laeuft}
+          onAbbruch={() => setAendern(null)}
+          onSpeichern={aenderungSpeichern}
+        />
+      )}
+
       {entwurf && (
         <EntwurfsFeld
           einstellung={lenny ? { ...einstellung, autorName: lenny.name } : einstellung}
@@ -1243,7 +1385,15 @@ function Overlay({ projekt, einstellung }: { projekt: string; einstellung: Overl
         setModus={(m) => {
           setModus(m);
           setEntwurf(null);
+          setAendern(null);
           setOffen(null);
+        }}
+        kannAendern={kannAendern}
+        vorschlaege={vorschlaege.length}
+        zeigeVorschlaege={zeigeVorschlaege}
+        setZeigeVorschlaege={(an) => {
+          setAendern(null);
+          setZeigeVorschlaege(an);
         }}
         farbe={farbe}
         setFarbe={setFarbe}
@@ -1360,27 +1510,15 @@ function Overlay({ projekt, einstellung }: { projekt: string; einstellung: Overl
 
 // ─────────────────────────────────────────────────────────────────────────────
 
-const knopfStil: React.CSSProperties = {
-  font: `500 13px/1 ${T.schrift}`,
-  padding: "7px 11px",
-  borderRadius: 7,
-  border: `1px solid ${T.kante}`,
-  background: T.flaeche,
-  color: T.text,
-  cursor: "pointer",
-};
-
-const kleinStil: React.CSSProperties = {
-  font: `400 11px/1.3 ${T.schrift}`,
-  color: T.leise,
-  margin: 0,
-};
-
 function Leiste(props: {
   modus: Modus;
   setModus: (m: Modus) => void;
   farbe: KundenFarbe;
   setFarbe: (f: KundenFarbe) => void;
+  kannAendern: boolean;
+  vorschlaege: number;
+  zeigeVorschlaege: boolean;
+  setZeigeVorschlaege: (an: boolean) => void;
   zeigeErledigte: boolean;
   setZeigeErledigte: (b: boolean) => void;
   offeneAnzahl: number;
@@ -1495,6 +1633,9 @@ function Leiste(props: {
 
   const modi: { wert: Modus; label: string; hinweis: string }[] = [
     { wert: "ansehen", label: "Ansehen", hinweis: "Seite normal bedienen" },
+    ...(props.kannAendern
+      ? [{ wert: "aendern" as const, label: "Ändern", hinweis: "Text anklicken und direkt umschreiben oder löschen lassen" }]
+      : []),
     { wert: "kommentar", label: "Kommentieren", hinweis: "Irgendwohin klicken und schreiben" },
     { wert: "zeichnen", label: "Einkreisen", hinweis: "Mit gedrückter Maus einen Bereich einkreisen" },
   ];
@@ -1694,6 +1835,33 @@ function Leiste(props: {
             </span>
             Erledigte
           </label>
+
+          {props.vorschlaege > 0 && (
+            <div
+              role="group"
+              aria-label="Welche Fassung der Seite"
+              style={{ display: "flex", gap: 2, padding: 2, border: `1px solid ${T.kante}`, borderRadius: 8 }}
+            >
+              {([false, true] as const).map((an) => (
+                <button
+                  key={String(an)}
+                  type="button"
+                  aria-pressed={props.zeigeVorschlaege === an}
+                  title={an ? "Die Seite mit den vorgeschlagenen Änderungen" : "Die Seite, wie sie wirklich ist"}
+                  onClick={() => props.setZeigeVorschlaege(an)}
+                  style={{
+                    ...knopfStil,
+                    padding: "5px 9px",
+                    border: "none",
+                    background: props.zeigeVorschlaege === an ? T.primaer : "transparent",
+                    color: props.zeigeVorschlaege === an ? T.primaerText : T.text,
+                  }}
+                >
+                  {an ? `Vorschläge (${props.vorschlaege})` : "Original"}
+                </button>
+              ))}
+            </div>
+          )}
 
           {props.pruefbar && (
             <button
@@ -2386,6 +2554,14 @@ function NotizFenster(props: {
       >
         {notiz.body ?? <em style={{ color: T.leise }}>Ohne Text — nur eingekreist.</em>}
       </p>
+      {notiz.aenderung?.art === "text" && (
+        <p style={{ font: `400 12px/1.45 ${T.schrift}`, color: T.leise, margin: "0 0 6px", overflowWrap: "anywhere" }}>
+          Bisher: „{notiz.aenderung.alt}“
+        </p>
+      )}
+      {notiz.abgelehnt && (
+        <p style={{ font: `600 12px/1.45 ${T.schrift}`, margin: "0 0 6px" }}>Wird nicht übernommen.</p>
+      )}
       <p style={{ ...kleinStil, marginBottom: 12 }}>{zeit(notiz.created_at)}</p>
 
       {/* Der Rückkanal. Eine Anmerkung ist der Anfang eines Gesprächs. */}

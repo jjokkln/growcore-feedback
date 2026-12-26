@@ -122,6 +122,8 @@ export type SammelstellenStatus = {
   verschieben?: boolean;
   /** 0.20.0: Die Sammelstelle speichert den Vorher-Text und kennt den Prüfmodus. */
   pruefung?: boolean;
+  /** 0.21.0: Die Sammelstelle nimmt Änderungsvorschläge an (Feld `aenderung`). */
+  aenderungen?: boolean;
 };
 
 /** Der Standard: alles über den Projektschlüssel an den Eingang im Projektraum. */

@@ -169,6 +169,9 @@ export function feedbackRoute(optionen: FeedbackRouteOptionen = {}) {
   const verschiebenAn = async () => Boolean(speicher.verschieben) && (await sammelstelle()).verschieben === true;
   // Prüfmodus (0.20.0): nur, wenn die Sammelstelle ihn ausdrücklich meldet.
   const pruefungAn = async () => Boolean(speicher.pruefung) && (await sammelstelle()).pruefung === true;
+  // Änderungsvorschläge (0.21.0): ebenso nur nach ausdrücklicher Meldung. Eine ältere Sammelstelle
+  // würde Alt und Neu still verwerfen.
+  const aenderungenAn = async () => (await sammelstelle()).aenderungen === true;
   const nachfrageAn = async () =>
     Boolean(speicher.nachfrage) && process.env.KI_HILFE === "1" && (await sammelstelle()).nachfrage === true;
 
@@ -198,6 +201,7 @@ export function feedbackRoute(optionen: FeedbackRouteOptionen = {}) {
         nachfrage: await nachfrageAn(),
         verschieben: await verschiebenAn(),
         pruefung: await pruefungAn(),
+        aenderungen: await aenderungenAn(),
       });
     }
     if (!(await zentralAn())) return fehler(404, "Das Feedback-Werkzeug ist ausgeschaltet.");
@@ -242,6 +246,7 @@ export function feedbackRoute(optionen: FeedbackRouteOptionen = {}) {
       const eingabe = neueAnmerkungSchema.safeParse(await leseJson(request));
       if (!eingabe.success) return fehler(400, eingabe.error.issues[0]?.message ?? "Ungültige Anmerkung.");
       // Umgebung und Bild (0.17.0): nur an einen Speicher, der sie kennt, und das Bild nur bei „bild an“.
+      if (eingabe.data.aenderung && !(await aenderungenAn())) return fehler(501, "Änderungsvorschläge gehen hier nicht.");
       const { umgebung, screenshot, ...kern } = eingabe.data;
       const neu = speicher.erweitert
         ? { ...kern, ...(umgebung ? { umgebung } : {}), ...(screenshot && (await bildAn()) ? { screenshot } : {}) }
