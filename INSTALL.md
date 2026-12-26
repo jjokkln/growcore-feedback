@@ -262,6 +262,7 @@ Der Schalter gilt genauso: sichtbar erst bei `{ an: true }` von `/api/feedback/s
 
 ## Änderungen
 
+- **v0.21.0** (2026-12-26): **Änderungsvorschläge.** Neuer Modus „Ändern“: Text anklicken und direkt auf der Seite umschreiben, oder Absatz, Karte, Bild oder ganzen Abschnitt zum Löschen vorschlagen. Gespeichert wird eine gewöhnliche Punktmarke mit `aenderung { art, selektor, alt, neu }`; die Website ändert sich nicht. Bei offener Leiste zeigt die Seite die Vorschläge, umschaltbar „Original | Vorschläge“. Aus bei `datensparsam`, unter `/admin` und mit Lennys Zugang. Nur, wenn die Sammelstelle `aenderungen: true` meldet (Projektraum ab Migration `20261226150000_feedback_aenderungen`), sonst fehlt der Modus. Am Einbau ändert sich nichts.
 - **v0.20.1** (2026-12-10): **Prüfmodus als schmale Leiste unten statt Seitenleiste** (Lenny: „blockiert die halbe Seite“). Die Stelle wird eingerahmt, Kommentar und Notiz stehen in einer kleinen Karte daneben. Umschalter **Vorher | Jetzt** zeigt den alten Stand direkt auf der Seite: das Bild der Stelle passgenau darüber, sonst den alten Text an Ort und Stelle (die Kindknoten werden gemerkt und unverändert zurückgesetzt). ← → blättern, V schaltet um, „Passt“ springt zur nächsten.
 
 - **v0.20.0** (2026-12-10): **Prüfmodus: vorher, was geändert wurde, jetzt.**

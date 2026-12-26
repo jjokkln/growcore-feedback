@@ -44,6 +44,7 @@ Feedback-Eingang des Projektraums (lennys-projekte.de), dort läuft auch die KI.
   - `src/next/` — Server: `route.ts`, `eingang.ts`, `speicher.ts`, `bremse.ts`, `anweisungen.ts`, `mount.tsx`.
   - `src/node/`, `src/standalone/` — Fassung ohne Next.
   - `standalone/gcf.js` — gebautes Bündel (300 KB), liegt **im Repo**, damit ein Einbau ohne eigenen Build es ausliefern kann.
+- **Änderungsvorschläge (0.21.0):** Regeln ohne DOM in `src/core/aenderung.ts` (`verteile` hält Fettes und Links), Seite und Bearbeiten in `src/react/aendern.ts`, Fenster in `src/react/aendern-feld.tsx`. Zeigen ändert nur Werte vorhandener Textknoten, nie die Knoten selbst (React).
 - **Route (`/api/feedback/*`):** `status` (GET, ohne Anmeldung), `anmerkungen` (GET, POST, PATCH, DELETE, mit Antworten und Erledigt), `personen`, `assistent` (KI, gestreamt), `ideen`, `ki-bewertung`, `nachfrage`, `pruefung` (nur mit Lennys Zugang, 0.20.0). Ohne `FEEDBACK=1` antwortet sie überall 404.
 - **Datenfluss:** Overlay im Browser → eigene Route der Kunden-App → `eingang.ts` mit `GROWCORE_FEEDBACK_KEY` (nur Server) → Projektraum. Den Schlüssel bekommt der Browser nie. Eine Bremse je Besucher in `bremse.ts` (im Speicher der Instanz), die harte Grenze je Projekt zieht der Projektraum.
 - **Marken im Dokument:** Gespeichert wird ein Element plus Anteil in seiner Box, nie Pixel (`src/core/anker.ts`).

@@ -966,6 +966,13 @@
   content: "Vorschlag: löschen" !important;
   display: block !important;
   position: static !important;
+  /* Viele Seiten zeichnen hier ihren Listenpunkt: dessen Maße und Farbe nicht erben. */
+  width: auto !important;
+  height: auto !important;
+  margin: 0 !important;
+  background: none !important;
+  transform: none !important;
+  opacity: 1 !important;
   font: 600 12px/1.4 var(--gcf-schrift) !important;
   color: #8f1d19 !important;
   letter-spacing: normal !important;
